@@ -1005,7 +1005,8 @@ export default function App() {
                 Your browser has a 30-day demo session. All measurements, users,
                 facilities and visits are simulated. Use fictional data only.
                 Demo names, visits, activity and results are stored in
-                PostgreSQL. Photos stay in this browser.
+                PostgreSQL. The project owner can review demo records in private
+                lists. Photos stay in this browser.
               </p>
               <p>
                 On a second device or in this browser, switch to a staff

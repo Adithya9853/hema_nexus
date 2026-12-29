@@ -52,6 +52,7 @@ export type Report = {
 }
 export type Visit = {
   id: string
+  patientId?: string
   who: string
   org: number
   at: number

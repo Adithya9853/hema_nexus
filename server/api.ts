@@ -287,6 +287,7 @@ async function dispatch(req: Request, db: Records) {
         const visitId = 'V-' + id(6)
         d.visits.unshift({
           id: visitId,
+          patientId: patient.patientId,
           who: patient.name,
           org,
           at: now,
