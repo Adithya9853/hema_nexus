@@ -3,7 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "engines": {"node": ">=22.18"},
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
@@ -13,6 +15,7 @@
     "@fontsource-variable/inter": "6.0.1",
     "@fontsource-variable/manrope": "6.0.0",
     "@netlify/blobs": "11.1.15",
+    "@netlify/database": "2.0.6",
     "jsqr": "1.4.0",
     "lucide-react": "1.31.0",
     "pdf-lib": "1.17.1",
@@ -21,10 +24,11 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@types/node":"22.19.19",
+    "@electric-sql/pglite": "0.2.17",
+    "@types/node": "22.19.19",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "typescript":"5.9.3",
+    "typescript": "5.9.3",
     "vite": "8.4.6"
   }
 }

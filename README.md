@@ -4,11 +4,11 @@ A mobile and desktop demonstration of QR-based check-in, simulated test panels a
 
 ## Deploy to Netlify
 
-For automatic updates to this project, [import the existing GitHub repository](https://app.netlify.com/start) into a Free team. Choose **Adithya9853/hema_nexus**, branch **main**. Use an available project name and deploy. The build settings in `netlify.toml` select Node 24, `npm run build`, `dist` and `netlify/functions`. Netlify supplies its own Blobs credentials. Keep the team on Free with no paid add-ons.
+For automatic updates to this project, [import the existing GitHub repository](https://app.netlify.com/start) into a Free team. Choose **Adithya9853/hema_nexus**, branch **main**. Use an available project name and deploy. The build settings in `netlify.toml` select Node 24, `npm run build`, `dist` and `netlify/functions`. Netlify provisions PostgreSQL through the @netlify/database dependency and applies SQL from `netlify/database/migrations/`. The runtime supplies NETLIFY_DB_URL and Blobs access. Keep these server-side. Keep the team on Free with no paid add-ons.
 
 Alternatively, [deploy a separate copy](https://app.netlify.com/start/deploy?repository=https://github.com/Adithya9853/hema_nexus). That flow may create another repository.
 
-The API needs Netlify Functions and Netlify Blobs. Uploading just the static files to GitHub Pages will leave the backend unavailable. Check the resulting HTTPS address in a private window before sharing. Free-plan usage limits apply.
+The API needs Netlify Functions, Netlify Database and legacy Blobs access. Uploading just the static files to GitHub Pages will leave the backend unavailable. Check the resulting HTTPS address in a private window before sharing. Free-plan usage limits apply.
 
 ## Try a visit
 
@@ -18,9 +18,28 @@ The API needs Netlify Functions and Netlify Blobs. Uploading just the static fil
 4. Open **Reports** on the patient device and refresh. Download or open the PDF. Collect the report within seven days, before ending either session. Registered walk-ins stay in the staff queue.
 5. Try **My profile** to select a photo or use the camera. Photos stay in this browser. **End demo session** clears the active workspace and local photo. Another session may retain a report it already received.
 
+## Database and exports
+
+In Netlify open **hema-nexus → Data & storage → Database** and use the production branch's data editor. Keep dashboard access private. Do not share a connection string or the internal `hn_workspaces` table. It contains guest state and active QR tokens. No SQL credentials are needed in the web app.
+
+- `hn_profiles` lists one demo identity per workspace. `hn_activity` exposes up to 200 recent events per workspace.
+- `hn_visits` stores the queue, selected tests, review status and draft readings. Facility codes are 0 for self tests, 1 for hospitals and 2 for centres.
+- `hn_reports` stores published panels. The source field distinguishes fixtures, self-tests, facility originals and patient copies. `hn_measurements` expands them into individual readings with units.
+- `hn_collected_results` excludes samples and received copies. A report removed by the original workspace is omitted even if a patient kept their copy.
+- To check stored results with a trusted PostgreSQL client, run the following read-only query.
+
+```sql
+SELECT recorded_at, report_id, facility, measurement, result, unit
+FROM hn_collected_results ORDER BY recorded_at DESC LIMIT 50;
+```
+
+**Reports → Export all results (CSV)** downloads every result visible in the selected workspace for the current browser, including labelled sample rows. Search and date filters do not limit the export. Each PDF still covers one report.
+
+Returning sessions import their existing Blobs record on first successful access. There is no bulk copy. All new writes use PostgreSQL. Old blobs remain as a read-only source. Ending a session cascades to its active SQL reports and visits and keeps a hashed marker to prevent reimport. No automatic purge is configured for expired sessions. Rollbacks to pre-Postgres code would read stale records. Fix forward with compatible migrations.
+
 ## Local development
 
-Use Node 24. Run `npm ci`, then `npm run dev` and open the displayed localhost URL. The development API uses a local Netlify Blobs emulator in `.local-data`. Run `npm test` for integration tests and `npm run build` to check types and compile the frontend.
+Use Node 24. Run `npm ci`, then `npm run dev` and open the displayed localhost URL. The development API runs the same SQL migrations in PGlite under `.local-data/postgres`. An isolated local Blobs emulator supports legacy import tests. Run `npm test` for integration tests and `npm run build` to check types and compile the frontend.
 
 ## Data boundaries
 

@@ -898,6 +898,16 @@ export default function App() {
                   )}
                   open={showReport}
                 />
+                {d.reports.length > 0 && (
+                  <a
+                    className="soft"
+                    style={{ marginTop: 16 }}
+                    href={'/api/results.csv?workspace=' + org}
+                    download
+                  >
+                    <Download /> Export all results (CSV)
+                  </a>
+                )}
               </section>
             )}
             {tab === 3 && (
@@ -994,6 +1004,8 @@ export default function App() {
               <p>
                 Your browser has a 30-day demo session. All measurements, users,
                 facilities and visits are simulated. Use fictional data only.
+                Demo names, visits, activity and results are stored in
+                PostgreSQL. Photos stay in this browser.
               </p>
               <p>
                 On a second device or in this browser, switch to a staff

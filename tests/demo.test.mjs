@@ -7,28 +7,30 @@ import { getStore } from '@netlify/blobs'
 import { BlobsServer } from '@netlify/blobs/server'
 import { PDFDocument } from 'pdf-lib'
 import { handle } from '../server/api.ts'
-let server, db, dir
+import { localDatabase } from '../server/local.mjs'
+let server, db, dir, legacy, sql
 const origin = 'https://test.example'
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), 'hn-test-'))
   const token = crypto.randomUUID()
   server = new BlobsServer({ directory: dir, token, logger: () => {} })
   const { port } = await server.start()
-  db = getStore({
+  legacy = getStore({
     siteID: 'test',
     apiURL: 'http://127.0.0.1:' + port,
     token,
     name: 'test',
     consistency: 'strong',
   })
+  ;({ db, sql } = await localDatabase(undefined, legacy))
 })
 after(async () => {
+  await sql.close()
   await server.stop()
   await rm(dir, { recursive: true, force: true })
 })
-function browser() {
-  let cookie = '',
-    revision
+function browser(cookie = '') {
+  let revision
   return {
     async call(org, action = 'load', args = {}, status = 200) {
       const response = await handle(
@@ -48,6 +50,14 @@ function browser() {
         revision = result.revision
       }
       return result
+    },
+    csv(org) {
+      return handle(
+        new Request(origin + '/api/results.csv?workspace=' + org, {
+          headers: { cookie },
+        }),
+        db,
+      )
     },
     pdf(id, workspace, view = 0) {
       return handle(
@@ -102,6 +112,23 @@ test('Two devices, QR consent, replay prevention, publication and isolated PDFs'
   assert.equal((await c.pdf(id, 0)).status, 404)
   assert.equal((await a.pdf(id, 1)).status, 404)
   assert.equal((await b.pdf(id, 0)).status, 404)
+  const patient = await (await a.csv(0)).text()
+  assert.ok(patient.includes(id))
+  assert.ok(!(await (await b.csv(0)).text()).includes(id))
+  assert.ok(!(await (await c.csv(0)).text()).includes(id))
+  assert.equal(
+    (
+      await sql.query('SELECT * FROM hn_collected_results WHERE report_id=$1', [
+        id,
+      ])
+    ).rows.length,
+    12,
+  )
+  assert.equal(
+    (await sql.query('SELECT * FROM hn_measurements WHERE report_id=$1', [id]))
+      .rows.length,
+    24,
+  )
   const pdf = await a.pdf(id, 0)
   assert.match(pdf.headers.get('content-disposition'), /^attachment/)
   assert.equal(
@@ -157,4 +184,97 @@ test('Stale updates and cross-site writes cannot change the workspace', async ()
     ).status,
     403,
   )
+})
+
+test('Database views, scoped CSV, spreadsheet safety, reset and deletion', async () => {
+  const u = browser()
+  assert.equal((await u.csv(0)).status, 401)
+  const { patientId } = await u.call(0)
+  assert.equal((await u.csv(99)).status, 400)
+  await u.call(0, 'profile', { name: '=SUM(1,2)' })
+  const record = await u.call(0, 'test', { tests: [1, 4, 9] })
+  const rid = record.reports[0].id
+  const csv = await u.csv(0)
+  assert.match(csv.headers.get('content-type'), /^text\/csv/)
+  const text = await csv.text()
+  assert.ok(text.includes('"\'=SUM(1,2)"'))
+  assert.equal(text.split('\r\n').filter((row) => row.includes(rid)).length, 3)
+  const profile = await sql.query(
+    'SELECT * FROM hn_profiles WHERE patient_id=$1',
+    [patientId],
+  )
+  const wid = profile.rows[0].workspace_id
+  assert.equal(profile.rows[0].display_name, '=SUM(1,2)')
+  const results = await sql.query(
+    'SELECT * FROM hn_collected_results WHERE workspace_id=$1',
+    [wid],
+  )
+  assert.equal(results.rows.length, 3)
+  assert.equal(
+    results.rows.find((r) => r.measurement === 'Blood pressure').unit,
+    'mmHg',
+  )
+  assert.equal(
+    (await sql.query('SELECT * FROM hn_activity WHERE workspace_id=$1', [wid]))
+      .rows.length,
+    2,
+  )
+  await u.call(0, 'reset')
+  assert.equal(
+    (
+      await sql.query(
+        'SELECT * FROM hn_collected_results WHERE workspace_id=$1',
+        [wid],
+      )
+    ).rows.length,
+    0,
+  )
+  await u.call(0, 'logout')
+  assert.equal(
+    (await sql.query('SELECT * FROM hn_reports WHERE workspace_id=$1', [wid]))
+      .rows.length,
+    0,
+  )
+})
+
+test('Existing Blobs sessions import once and do not return after logout', async () => {
+  const { seed } = await import('../app/model.ts')
+  const { hash } = await import('../server/database.ts')
+  const secret = 'a'.repeat(64),
+    cookie = '__Host-hn_demo=' + secret
+  const old = {
+    ...seed(Date.now()),
+    name: 'Legacy demo',
+    patientId: 'HN-OLD',
+    pending: [],
+    outbound: [],
+    incoming: [],
+    revoked: false,
+  }
+  await legacy.setJSON('demo/' + hash(secret), old)
+  const user = browser(cookie)
+  assert.equal((await user.call(0)).name, 'Legacy demo')
+  await user.call(0, 'profile', { name: 'New demo' })
+  assert.equal((await browser(cookie).call(0)).name, 'New demo')
+  await user.call(0, 'logout')
+  assert.equal((await browser(cookie).csv(0)).status, 401)
+  assert.notEqual((await browser(cookie).call(0)).name, 'Legacy demo')
+})
+
+test('A conflict rolls back both workspace changes including QR consumption', async () => {
+  const { Records } = await import('../server/database.ts')
+  const u = browser()
+  await u.call(0)
+  const { token } = await u.call(0, 'show-qr')
+  const response = await db.transaction(async (tx) => {
+    const store = new Records(tx)
+    const key = await store.lookup(token)
+    const state = await store.read(key)
+    state.token = ''
+    assert.equal(await store.save(key, state, state.revision), true)
+    assert.equal(await store.lookup(token), null)
+    return new Response(null, { status: 409 })
+  })
+  assert.equal(response.status, 409)
+  assert.equal((await u.call(0)).token, token)
 })
