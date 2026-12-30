@@ -62,27 +62,8 @@ export function Icon({ i }: { i: number }) {
     </span>
   )
 }
-const series = [
-  [68, 70, 69, 73, 67, 65, 70, 71, 69, 74, 76, 72, 69, 71, 73, 70, 72],
-  [
-    118, 116, 119, 117, 114, 118, 117, 122, 119, 118, 121, 118, 117, 112, 116,
-    120, 118,
-  ],
-  [96, 97, 96, 96, 98, 97, 97, 99, 98, 98, 96, 97, 98, 97, 98, 99, 98],
-  [92, 94, 92, 96, 98, 94, 93, 98, 96, 97, 103, 99, 95, 94, 98, 94, 96],
-]
 export function history(d: Data, i: number) {
   let points: { at: number; v: string }[] = []
-  if (i < 4) {
-    for (let k = 89; k >= 0; k--) {
-      const s = series[i],
-        v = k < s.length ? s[s.length - 1 - k] : s[(k * 7 + 2) % s.length]
-      points.push({
-        at: d.anchor - k * day - 7200000,
-        v: i === 1 ? v + '/' + (76 + (v - 118)) : String(v),
-      })
-    }
-  }
   d.reports
     .filter((r) => r.values[i] != null)
     .forEach((r) => points.push({ at: r.at, v: r.values[i] }))

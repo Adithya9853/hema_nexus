@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>User manual · Hema Nexus</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f2f6fb;
+        color: #233956;
+        font:
+          16px/1.65 system-ui,
+          sans-serif;
+      }
+      header {
+        background: linear-gradient(115deg, #071e46, #0b469f);
+        color: #fff;
+        padding: 32px 6% 50px;
+      }
+      header div,
+      main {
+        max-width: 1040px;
+        margin: auto;
+      }
+      header a {
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      img {
+        width: 32px;
+      }
+      h1 {
+        font-size: clamp(36px, 6vw, 58px);
+        line-height: 1.1;
+        letter-spacing: -0.05em;
+        margin: 36px 0 15px;
+      }
+      header p {
+        color: #d9edff;
+        max-width: 630px;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 200px minmax(0, 1fr);
+        padding: 26px 16px 60px;
+        gap: 22px;
+      }
+      nav {
+        align-self: start;
+        position: sticky;
+        top: 20px;
+        display: grid;
+        gap: 6px;
+      }
+      a {
+        color: #104fa9;
+        text-underline-offset: 4px;
+      }
+      nav a {
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 14px;
+        padding: 6px 10px;
+        border-radius: 8px;
+      }
+      nav a:hover {
+        background: #deebff;
+      }
+      section {
+        padding: clamp(18px, 4vw, 36px);
+        background: white;
+        border: 1px solid #dce5f1;
+        border-radius: 20px;
+        margin-bottom: 18px;
+        scroll-margin-top: 18px;
+      }
+      h2,
+      h3,
+      strong {
+        color: #102b52;
+      }
+      h2 {
+        letter-spacing: -0.035em;
+        font-size: 26px;
+        line-height: 1.25;
+        margin: 4px 0 16px;
+      }
+      h3 {
+        margin: 22px 0 4px;
+        font-size: 17px;
+      }
+      p {
+        margin: 6px 0 14px;
+      }
+      small {
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: #145eba;
+      }
+      ol,
+      ul {
+        padding-left: 22px;
+      }
+      li {
+        margin: 9px 0;
+      }
+      li::marker {
+        color: #145eba;
+        font-weight: 700;
+      }
+      .tip {
+        background: #ebf5ff;
+        border-left: 3px solid #2676d7;
+        padding: 12px 16px;
+        margin: 20px 0 0;
+      }
+      code {
+        overflow-wrap: anywhere;
+      }
+      section > :last-child {
+        margin-bottom: 0;
+      }
+      @media (max-width: 740px) {
+        main {
+          display: block;
+        }
+        nav {
+          position: static;
+          display: flex;
+          flex-wrap: wrap;
+          margin-bottom: 22px;
+          gap: 3px;
+        }
+        header {
+          padding-bottom: 20px;
+        }
+        nav a {
+          background: #e2edfc;
+        }
+      }
+      @media print {
+        body {
+          font-size: 10.5pt;
+          background: white;
+        }
+        header {
+          padding: 0;
+        }
+        header,
+        header p,
+        header a {
+          color: #102b52;
+        }
+        h1 {
+          font-size: 26pt;
+          margin: 8px 0;
+        }
+        nav,
+        footer,
+        img {
+          display: none;
+        }
+        main {
+          display: block;
+          padding: 0;
+        }
+        section {
+          padding: 10px 0;
+          border: none;
+          border-radius: 0;
+        }
+        h3,
+        h2,
+        small {
+          break-after: avoid;
+        }
+        li,
+        p {
+          break-inside: avoid;
+        }
+        h2 {
+          font-size: 17pt;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <a href="/"
+          ><img src="/favicon.svg" alt="" /> Hema Nexus &nbsp; / &nbsp; Open app
+          ↗</a
+        >
+        <h1>User manual</h1>
+        <p>
+          Try a complete visit on two devices, from patient check-in to a
+          downloadable report. Use fictional profiles and images only. All
+          readings are simulated.
+        </p>
+      </div>
+    </header>
+    <main>
+      <nav aria-label="Contents">
+        <a href="#account">01 &nbsp; Sign in</a
+        ><a href="#patient">02 &nbsp; Patient</a
+        ><a href="#card">03 &nbsp; QR check-in</a
+        ><a href="#staff">04 &nbsp; Facilities</a
+        ><a href="#reports">05 &nbsp; Reports</a
+        ><a href="#owner">06 &nbsp; Admin</a
+        ><a href="#help">07 &nbsp; Help &amp; privacy</a>
+      </nav>
+      <article>
+        <section id="account">
+          <small>01 &nbsp; / &nbsp; EVERYONE</small>
+          <h2>Create your account</h2>
+          <ol>
+            <li>
+              Choose <strong>Patient → Create account</strong> to begin
+              immediately. For hospital or diagnostic work, choose the matching
+              role and <strong>Request access</strong>. The owner must approve
+              each facility account. See <a href="#owner">Admin</a> for owner
+              setup.
+            </li>
+            <li>
+              Choose a unique username of 4–40 characters. Start with a letter
+              or number. You may also use dots, underscores and hyphens. Use a
+              unique passphrase of 15–128 characters without your username.
+            </li>
+            <li>
+              Set up two-step verification. It is required for facilities and
+              the owner, and recommended for patients. Scan the setup QR using
+              an authenticator app or enter its secret manually. Enter the
+              six-digit code. Keep this setup QR private.
+            </li>
+            <li>
+              Save your username and the single-use recovery key in a password
+              manager. You see the key once. Return to the same role and sign
+              in. Patients with two-step verification should select
+              <strong>I use an authenticator app</strong>.
+            </li>
+          </ol>
+          <p class="tip">
+            To try both sides on one laptop, open the patient in a regular
+            window and an approved facility in a private window. Tabs in the
+            same browser session share one sign-in.
+          </p>
+        </section>
+        <section id="patient">
+          <small>02 &nbsp; / &nbsp; PATIENT</small>
+          <h2>Build your health dashboard</h2>
+          <h3>Personalise your reports</h3>
+          <p>
+            Open the avatar → <strong>My profile</strong>. Enter a display name,
+            date of birth and sex, then choose <strong>Save profile</strong>.
+            Select <strong>Upload photo</strong> or
+            <strong>Take photo → Capture</strong>. Preview the square crop and
+            select <strong>Save photo</strong> or discard it. Use
+            <strong>Remove photo</strong> to clear a saved portrait.
+          </p>
+          <h3>Run a first test</h3>
+          <p>
+            From <strong>Overview</strong> or <strong>My health</strong>, tap
+            <strong>Start test</strong>. Select one or more measurements and run
+            the simulation. Open the resulting report. New accounts start with
+            an empty history.
+          </p>
+          <p>
+            <strong>My health</strong> covers heart rate, blood pressure, blood
+            oxygen, glucose, haemoglobin, total cholesterol, triglycerides, uric
+            acid, CRP, temperature, creatinine and urea. Select a measurement to
+            review its readings, units and trend over 7, 30 or 90 days.
+          </p>
+          <p>
+            Use the bell for recent activity. The sun and moon controls switch
+            appearance. The heartbeat and ECG are decorative.
+            <strong>Devices</strong> shows the Hema Nexus device and simulator.
+            No hardware is connected.
+          </p>
+        </section>
+        <section id="card">
+          <small>03 &nbsp; / &nbsp; SHARING</small>
+          <h2>One card for every visit</h2>
+          <p>
+            Choose <strong>Show QR code → Save QR image</strong> to keep a copy
+            on your phone. The patient card has no expiry. It points to your
+            account, so the next authorised scan includes newly published
+            reports. It contains no readings.
+          </p>
+          <ol>
+            <li>
+              Ask an approved facility to scan the patient card. If needed, use
+              <strong>Copy token</strong> and have staff paste it in the
+              scanner.
+            </li>
+            <li>
+              When ready, select <strong>Create sharing PIN</strong>. Give the
+              eight digits only to the verified staff member. The PIN works once
+              for five minutes. Never share your six-digit sign-in code or
+              recovery key.
+            </li>
+            <li>
+              The PIN grants a view of
+              <strong>all your published simulated reports</strong>, including
+              self-tests. Staff have ten minutes to confirm consent and open one
+              linked visit. Each subsequent scan requires a fresh PIN.
+            </li>
+            <li>
+              After publication, refresh <strong>Reports</strong>. The patient
+              and originating facility both have a copy. Review QR events under
+              <strong>Access history</strong> in the avatar menu.
+            </li>
+          </ol>
+          <p class="tip">
+            <strong>Lost the card?</strong> Use <strong>Replace card</strong> to
+            invalidate old copies or <strong>Revoke</strong> to stop scans until
+            you generate another card. A new PIN also cancels the previous PIN
+            and unused permission to open a visit. These actions cannot undo
+            opened visits, prior views, facility copies or downloads.
+          </p>
+        </section>
+        <section id="staff">
+          <small>04 &nbsp; / &nbsp; HOSPITAL &amp; DIAGNOSTIC CENTRE</small>
+          <h2>Check in and publish</h2>
+          <ol>
+            <li>
+              Sign in after approval. Use <strong>Patients</strong> in a
+              hospital or <strong>Test queue</strong> in a diagnostic centre.
+              Search by name or visit ID, filter by status, or tap a summary
+              count on Overview.
+            </li>
+            <li>
+              Choose <strong>Scan patient QR</strong>. Use the camera, upload a
+              QR image or paste the card token. Enter the patient's sharing PIN
+              and select <strong>Review history</strong>.
+            </li>
+            <li>
+              Verify the name and ID with the patient. Expand individual reports
+              as needed. Confirm consent, then select
+              <strong>Open visit</strong>. If a visit is already open for this
+              patient, continue it from the queue.
+            </li>
+            <li>
+              Open the waiting visit. Choose
+              <strong>Select tests → Place order</strong>. In the ordered visit,
+              choose <strong>Run simulation</strong>. Review the results before
+              selecting <strong>Approve and publish demo report</strong>. Check
+              the visit ID on the resulting PDF.
+            </li>
+          </ol>
+          <p>
+            <strong>Reject visit</strong> closes an unpublished visit without
+            issuing a report. <strong>Register walk-in</strong> creates a
+            facility-only visit. A matching name alone cannot send the result to
+            a patient account. Use QR check-in from the start for linked
+            reports.
+          </p>
+        </section>
+        <section id="reports">
+          <small>05 &nbsp; / &nbsp; RECORDS</small>
+          <h2>Find, print and export</h2>
+          <p>
+            In <strong>Reports</strong>, refresh and search by test, name or
+            report ID. Filter by the last 7 days, last 30 days or all dates.
+            Open a report for the readings and units. Select
+            <strong>Download PDF</strong> to save one A4 report. If your phone
+            opens a preview, use its share or save menu. Use
+            <strong>Open PDF</strong> for printing.
+          </p>
+          <p>
+            The PDF includes the Hema Nexus heading, report ID, facility, time,
+            patient name recorded for the test, patient ID when linked, test
+            sections, readings and units. New downloads use the current saved
+            portrait, date of birth and sex, including copies downloaded by a
+            linked facility. Missing details have placeholders. For best PDF
+            text support, use Latin characters.
+          </p>
+          <p>
+            <strong>Export all results (CSV)</strong> includes every report
+            available in your workspace, even when a search or date filter is
+            active. Keep downloaded files private.
+          </p>
+        </section>
+        <section id="owner">
+          <small>06 &nbsp; / &nbsp; ADMIN</small>
+          <h2>Activate the project owner</h2>
+          <p>
+            Choose <strong>Admin → Enroll owner</strong>. Complete authenticator
+            setup and save the recovery key privately. Copy the separate
+            <strong>Owner enrollment ID</strong>. Only this ID is safe to share
+            with the deployment maintainer.
+          </p>
+          <p>
+            The Netlify project owner can set <code>HN_OWNER_ID</code> in
+            production environment variables for Functions to their own
+            enrollment ID, then redeploy. Alternatively the maintainer can pin
+            that ID in the backend. Sign in as Admin with a fresh code. Only the
+            configured ID can activate. There is no default password.
+          </p>
+          <h3>Manage access and review activity</h3>
+          <ul>
+            <li>
+              Check patient, active facility, pending and published report
+              counts. In <strong>Accounts</strong>, verify the requester and
+              username independently before approving a hospital or diagnostic
+              centre. Each account has its own queue.
+            </li>
+            <li>
+              Use <strong>signout</strong> to end sessions,
+              <strong>block</strong> to disable access, and
+              <strong>restore</strong> to reactivate a verified account.
+              Restoring a blocked request grants access. Check the username
+              before confirming.
+            </li>
+            <li>
+              Search or page through <strong>Visits</strong>,
+              <strong>Reports</strong> and <strong>Results</strong> to trace a
+              test by ID. Use <strong>Activity</strong> to review events
+              including sign-ins, sharing, publishing, exports and account
+              controls. Some older demo records may predate accounts.
+            </li>
+          </ul>
+        </section>
+        <section id="help">
+          <small>07 &nbsp; / &nbsp; SUPPORT</small>
+          <h2>When something goes wrong</h2>
+          <h3>Can't sign in?</h3>
+          <p>
+            Check your role, username and device clock. Wait for a fresh
+            authenticator code after each use. If attempts are limited, wait for
+            the interval shown. A pending facility must be approved by the
+            owner.
+          </p>
+          <p>
+            Choose <strong>Forgot passphrase?</strong> under your role. Use your
+            username and recovery key, set a new passphrase, reconfigure your
+            authenticator and save the replacement key. Recovery ends existing
+            sessions. Without the recovery key there is no self-service reset.
+          </p>
+          <h3>Camera blocked or sharing failed?</h3>
+          <p>
+            Allow camera access for this site, or upload the image. Use the
+            patient card for check-in. If a code was used or expired, ask the
+            patient for a fresh PIN. Refresh after changes on another screen. A
+            missing linked report may still be in review.
+          </p>
+          <h3>Leaving a shared device?</h3>
+          <p>
+            Choose <strong>Sign out</strong> and close any open PDFs. Sessions
+            expire after 30 minutes without server activity or eight hours in
+            total. Accounts, saved photos and reports persist in the backend.
+            The project owner can review demo data. Earlier guest records are
+            kept separate from new accounts.
+          </p>
+          <p class="tip">
+            Use fictional information only. This simulator has no clinical
+            validation. Never rely on its readings for medical decisions.
+          </p>
+        </section>
+        <footer>
+          <a href="/">Return to Hema Nexus</a> &nbsp; · &nbsp; Use your
+          browser’s Print menu to save this guide as a PDF.
+        </footer>
+      </article>
+    </main>
+  </body>
+</html>

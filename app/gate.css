@@ -1,0 +1,535 @@
+.gateway {
+  padding: 0;
+  animation: none;
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  min-height: 100svh;
+  background: var(--panel);
+}
+.welcomeArt {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+  color: white;
+  background:
+    radial-gradient(ellipse at 15% 10%, #174b9c66, transparent 70%),
+    linear-gradient(145deg, #041533 9%, #092b67 62%, #041739);
+  padding: clamp(28px, 5vw, 84px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.welcomeArt:before,
+.welcomeArt:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.welcomeArt:before {
+  background: radial-gradient(circle, #80caff55 1px, transparent 1.3px) 0 0/25px
+    25px;
+  mask-image: linear-gradient(
+    140deg,
+    transparent 10%,
+    #000 55%,
+    transparent 85%
+  );
+}
+.welcomeArt:after {
+  background: radial-gradient(ellipse, #086fffaa, transparent 65%);
+  animation: drift 11s ease-in-out infinite alternate;
+}
+@keyframes drift {
+  from {
+    transform: translate(-22%, -6%);
+  }
+  to {
+    transform: translate(20%, -18%);
+  }
+}
+.hnword {
+  display: flex;
+  align-items: center;
+  letter-spacing: -1.15px;
+  font: 800 26px var(--font);
+}
+.hnword img {
+  height: 40px;
+  margin-right: 10px;
+}
+.hnword span {
+  color: var(--primary);
+  margin-left: 4px;
+}
+.welcomeArt .hnword span,
+.artText span {
+  color: #84d3ff;
+}
+.artText h2 {
+  font-size: clamp(35px, 4vw, 72px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+.artText p {
+  color: #d4e6ff;
+  font-size: clamp(15px, 1.3vw, 20px);
+  max-width: 375px;
+  margin-top: 18px;
+}
+.orbital {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 90px;
+}
+.orbital i,
+.glass,
+.orbital svg {
+  position: absolute;
+}
+.orbital i {
+  aspect-ratio: 1;
+  width: min(96%, 46vh);
+  border-radius: 100%;
+  border: 1px solid #bce9ff40;
+  box-shadow: inset 0 0 25px #b7edff0d;
+  animation: orbit 22s linear infinite;
+}
+.orbital i:nth-child(2) {
+  width: min(73%, 35vh);
+  animation: orbit 15s linear reverse infinite;
+  border-style: dashed;
+}
+.orbital i:nth-child(3) {
+  width: min(122%, 58vh);
+  border-color: #acecff21;
+  animation-duration: 30s;
+}
+.orbital i:before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a7f6ff;
+  box-shadow: 0 0 14px 4px #52bfff;
+  left: 50%;
+  top: -4px;
+  position: absolute;
+}
+.orbital i:nth-child(2):before {
+  top: auto;
+  bottom: -4px;
+}
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.orbital svg {
+  width: 139%;
+  filter: drop-shadow(0 0 7px #58d9ff);
+}
+.litPath {
+  stroke-dasharray: 80 1050;
+  animation: lit 3s linear infinite;
+}
+@keyframes lit {
+  from {
+    stroke-dashoffset: 85;
+  }
+  to {
+    stroke-dashoffset: -1045;
+  }
+}
+.glass {
+  width: min(37%, 21vh);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 25% 20%, #548fff, #052254 77%);
+  border: 1px solid #c5f7ff8c;
+  box-shadow:
+    inset 2px 5px 18px #9ce5ff77,
+    0 0 60px #68b0ff99;
+  animation: glowpulse 3s ease infinite;
+}
+.glass img {
+  width: 51%;
+  filter: drop-shadow(1px 5px 8px #00184699);
+}
+@keyframes glowpulse {
+  0%,
+  28%,
+  60%,
+  100% {
+    transform: scale(1);
+  }
+  35%,
+  49% {
+    transform: scale(1.06);
+  }
+  43% {
+    transform: scale(1.01);
+  }
+}
+.portal {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 26px clamp(24px, 5vw, 90px);
+  gap: 36px;
+  min-width: 0;
+}
+.utility,
+.privacyLine,
+.handbook {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--sub);
+}
+.utility {
+  justify-content: flex-end;
+}
+.privacyLine,
+.handbook {
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.privacyLine svg {
+  width: 17px;
+  color: #0caa8b;
+}
+.mobileLogo {
+  display: none;
+}
+.formWell {
+  width: min(100%, 470px);
+  margin: auto;
+}
+.roleTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.5fr 0.84fr;
+  padding: 5px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  margin-bottom: 32px;
+  gap: 3px;
+}
+.roleTabs button {
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 2px;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.25;
+  border-radius: 13px;
+}
+.roleTabs svg {
+  width: 22px;
+  height: 22px;
+}
+.roleTabs button[aria-pressed='true'] {
+  color: var(--primary);
+  background: var(--panel);
+  box-shadow:
+    0 2px 10px #12325b14,
+    0 0 0 1px var(--line);
+}
+.entry {
+  display: grid;
+  gap: 17px;
+}
+.entry h1,
+.formWell h1 {
+  font-size: clamp(26px, 2.5vw, 40px);
+}
+.entry p {
+  font-size: 15px;
+  margin: 8px 0 4px;
+}
+.entry label,
+.setupBlock {
+  font-size: 14px;
+  font-weight: 600;
+}
+.entry input:not([type='checkbox']) {
+  margin-top: 7px;
+  background: var(--panel);
+  height: 49px;
+}
+.secretInput {
+  position: relative;
+  display: block;
+}
+.secretInput input:not([type='checkbox']) {
+  padding-right: 48px;
+}
+.secretInput button {
+  position: absolute;
+  top: 7px;
+  right: 1px;
+  height: 48px;
+  width: 48px;
+  color: var(--sub);
+}
+.entry .primary {
+  height: 50px;
+}
+.otpChoice {
+  font-weight: 450 !important;
+  gap: 8px;
+  color: var(--sub);
+  font-size: 13px !important;
+}
+.otpChoice input {
+  margin: 0;
+}
+.appear,
+.popup,
+.setupBlock,
+.control .tableBox {
+  animation: gate-in 0.35s ease-out both;
+}
+@keyframes gate-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.linkbox {
+  flex-wrap: wrap;
+}
+.linkbox button {
+  font-size: 13px;
+}
+.setupBlock,
+.keyBox {
+  display: grid;
+  background: var(--soft);
+  padding: 18px;
+  border-radius: 14px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.setupBlock svg {
+  margin: auto;
+}
+.approvedMark {
+  color: #00a484;
+  width: 48px;
+  height: 48px;
+}
+.control {
+  padding: 26px 0 70px;
+}
+.control .wrap > .between {
+  flex-wrap: wrap;
+}
+.control .hnword {
+  margin-right: auto;
+}
+.control h1 {
+  margin: 42px 0 8px;
+}
+.counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin: 24px 0;
+}
+.counts h2 {
+  font-size: 32px;
+  margin-top: 8px;
+}
+.counts small,
+.listTabs button,
+.tableBox th,
+.tableBox button {
+  text-transform: capitalize;
+}
+.listTabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.listTabs button {
+  padding: 9px 15px;
+  border-radius: 11px;
+}
+.listTabs button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--primary);
+}
+.adminsearch {
+  margin: 20px 0;
+}
+.tableBox {
+  overflow: auto;
+  max-height: 60vh;
+  margin: 12px 0 22px;
+}
+.tableBox table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-size: 14px;
+  text-align: left;
+}
+.tableBox th,
+.tableBox td {
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tableBox th {
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+}
+.tableBox td:last-child:has(button) {
+  position: sticky;
+  right: 0;
+  background: var(--panel);
+}
+.tableBox tr:hover {
+  background: var(--soft);
+}
+.sharePin {
+  letter-spacing: 0.14em;
+  color: var(--primary);
+  font-size: 26px;
+}
+.profileFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.profileFields select {
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  width: 100%;
+}
+.sharedReport {
+  border-block-end: 1px solid var(--line);
+  padding: 9px 0;
+}
+.sharedReport summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+@media (max-width: 880px) {
+  .gateway {
+    display: flex;
+    flex-direction: column;
+  }
+  .welcomeArt {
+    position: relative;
+    height: 150px;
+    padding: 24px 6%;
+    justify-content: center;
+  }
+  .orbital {
+    position: absolute;
+    width: 39%;
+    height: 100%;
+    right: 0;
+    top: 0;
+  }
+  .orbital svg {
+    width: 140%;
+  }
+  .glass {
+    width: min(45%, 100px);
+  }
+  .artText {
+    margin-top: 12px;
+  }
+  .artText h2 {
+    font-size: 16px;
+    letter-spacing: 0;
+  }
+  .artText br {
+    display: none;
+  }
+  .artText span {
+    display: block;
+    margin-top: 4px;
+  }
+  .artText p {
+    display: none;
+  }
+  .portal {
+    padding: 14px 6% 22px;
+    gap: 18px;
+    flex: 1;
+  }
+  .roleTabs {
+    margin-bottom: 22px;
+  }
+  .counts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .portal .utility {
+    justify-content: space-between;
+  }
+  .privacyLine {
+    margin-top: 15px;
+  }
+  .entry {
+    gap: 14px;
+  }
+}
+@media (max-width: 440px) {
+  .roleTabs button {
+    font-size: 11px;
+  }
+  .welcomeArt {
+    height: 130px;
+  }
+  .portal {
+    padding: 12px 4.8% 20px;
+  }
+  .linkbox button {
+    font-size: 12px;
+  }
+  .adminsearch {
+    gap: 6px;
+  }
+  .adminsearch .primary {
+    padding: 0 12px;
+  }
+  .profileFields {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):active {
+    transform: scale(0.955);
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--primary);
+  }
+  .panel.metric:hover,
+  .item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px #163f8012;
+  }
+  dialog[open] .inside {
+    animation: gate-in 0.28s ease-out;
+  }
+}

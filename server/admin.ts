@@ -1,0 +1,79 @@
+import { type Queryable } from './database.ts'
+import { answer, audit, fail, type Account } from './auth.ts'
+
+export async function manage(sql: Queryable, a: Account, b: any) {
+  if (a.role !== 3) return fail('Owner access required.', 403)
+  if (b.action === 'manage') {
+    if (
+      typeof b.target !== 'string' ||
+      !['approve', 'block', 'restore', 'signout'].includes(b.command)
+    )
+      return fail('Invalid change.')
+    const row = (
+      await sql.query(
+        'SELECT role,status FROM hn_accounts WHERE account_id=$1 FOR UPDATE',
+        [b.target],
+      )
+    ).rows[0]
+    if (!row || row.role === 3) return fail('Account unavailable.', 403)
+    if (
+      (b.command === 'approve' && row.status !== 'pending') ||
+      (b.command === 'restore' && row.status !== 'blocked') ||
+      (b.command === 'block' && row.status === 'blocked')
+    )
+      return fail('Refresh the list.', 409)
+    if (b.command !== 'signout') {
+      await sql.query('UPDATE hn_accounts SET status=$2 WHERE account_id=$1', [
+        b.target,
+        b.command === 'block' ? 'blocked' : 'active',
+      ])
+    }
+    await sql.query('DELETE FROM hn_sessions WHERE account_id=$1', [b.target])
+    await sql.query('DELETE FROM hn_grants WHERE patient=$1 OR staff_id=$1', [
+      b.target,
+    ])
+    await audit(sql, a.account_id, 'Admin · ' + b.command, b.target)
+    return answer({ done: true })
+  }
+  if (b.action !== 'list') return fail('Unknown request.')
+  const page =
+    Number.isSafeInteger(b.page) && b.page >= 0 && b.page < 100000 ? b.page : 0
+  const search =
+    typeof b.search === 'string'
+      ? b.search.trim().toLowerCase().slice(0, 64)
+      : ''
+  const views: Record<string, string> = {
+    accounts: `SELECT a.account_id AS id,a.login,a.display_name AS name,a.role,a.status,a.patient_id,a.created_at AS registered,
+ (SELECT count(*)::int FROM hn_sessions s WHERE s.account_id=a.account_id AND expires_at>now() AND seen_at>now()-interval '30 minutes') AS sessions
+ FROM hn_accounts a WHERE a.role<>3`,
+    visits: `SELECT visit_id, patient_id, patient_name, CASE facility WHEN 1 THEN 'Hospital' ELSE 'Centre' END AS facility,status,opened_at FROM hn_visit_directory`,
+    reports: `SELECT r.report_id,r.patient_name,r.panel,r.source,r.recorded_at,coalesce(r.data->>'patientId',v.patient_id) AS patient_id
+ FROM hn_reports r LEFT JOIN hn_visit_directory v ON r.workspace_id=v.workspace_id AND v.visit_id=r.report_id WHERE r.source IN ('self_test','facility')`,
+    results: `SELECT m.report_id,m.patient_name,m.measurement,m.result,m.unit,m.recorded_at,coalesce(r.data->>'patientId',v.patient_id) AS patient_id FROM hn_collected_results m JOIN hn_reports r USING(workspace_id,report_id) LEFT JOIN hn_visit_directory v ON r.workspace_id=v.workspace_id AND v.visit_id=r.report_id`,
+    activity: `SELECT a.id,coalesce(u.login,'System') AS actor,a.event,coalesce(t.login,a.subject) AS subject,a.at FROM hn_audit a LEFT JOIN hn_accounts u ON u.account_id=a.actor LEFT JOIN hn_accounts t ON t.account_id=a.subject`,
+  }
+  const order: Record<string, string> = {
+    accounts: "(status='pending') DESC,registered DESC,id",
+    visits: 'opened_at DESC,visit_id',
+    reports: 'recorded_at DESC,report_id',
+    results: 'recorded_at DESC,report_id,measurement',
+    activity: 'id DESC',
+  }
+  const view = b.view
+  if (typeof view !== 'string' || !Object.hasOwn(views, view))
+    return fail('Invalid view.')
+  const rows = (
+    await sql.query(
+      `SELECT * FROM (${views[view]}) t WHERE strpos(lower(row_to_json(t)::text),$1)>0 ORDER BY ${order[view]} LIMIT 26 OFFSET $2`,
+      [search, page * 25],
+    )
+  ).rows
+  const stats = (
+    await sql.query(
+      `SELECT count(*) FILTER(WHERE role=0)::int AS patients,count(*) FILTER(WHERE role IN (1,2) AND status='active')::int AS facilities,count(*) FILTER(WHERE status='pending' AND role<>3)::int AS pending,(SELECT count(*)::int FROM hn_reports WHERE source IN ('self_test','facility')) AS reports FROM hn_accounts`,
+    )
+  ).rows[0]
+  if (view === 'results' || view === 'reports')
+    await audit(sql, a.account_id, 'Viewed ' + view)
+  return answer({ rows: rows.slice(0, 25), more: rows.length > 25, stats })
+}

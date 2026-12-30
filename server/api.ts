@@ -1,6 +1,12 @@
-import { Records, ConcurrentUpdate, hash, type Database } from './database.ts'
+import {
+  Records,
+  ConcurrentUpdate,
+  hash,
+  type Database,
+  type Queryable,
+} from './database.ts'
 import { resultsCSV } from './export.ts'
-import { randomBytes } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import {
   seed,
   simulate,
@@ -10,195 +16,191 @@ import {
   type Report,
 } from '../app/model.ts'
 import { render } from './pdf.ts'
+import {
+  auth,
+  session,
+  validName,
+  answer,
+  fail,
+  fresh,
+  audit,
+  throttle,
+  headers,
+  type Account,
+} from './auth.ts'
+import { manage } from './admin.ts'
+import { ownerAccount } from './owner.ts'
+import { profile, photo } from './profile.ts'
 
-type Link = { staff: string; id: string; at: number; org: number }
 export type Workspace = Data & {
-  pending: Link[]
+  pending: unknown[]
   outbound: string[]
   incoming: string[]
   revoked: boolean
+  pinHash?: string
+  pinUntil?: number
 }
-const id = (bytes = 16) => randomBytes(bytes).toString('hex')
-const init = (now: number): Workspace => ({
-  ...seed(now),
-  patientId: 'HN-' + id(4).toUpperCase(),
+const conflict = () =>
+  fail('Updated on another screen. Refresh and try again.', 409)
+const invalid = () =>
+  fail('Check the patient QR and request a fresh sharing PIN.', 422)
+const keyFor = (id: string) => 'account/' + id
+const mint = () => 'HN-' + fresh(24)
+const init = (account: Account): Workspace => ({
+  ...seed(Date.now()),
+  name: account.display_name,
+  patientId: account.patient_id ?? '',
+  reports: [],
   pending: [],
   outbound: [],
   incoming: [],
   revoked: false,
+  token: account.role === 0 ? mint() : '',
 })
-const headers = {
-  'Cache-Control': 'private, no-store',
-  'X-Content-Type-Options': 'nosniff',
-}
-const error = (message: string, status = 400) =>
-  Response.json({ error: message }, { status, headers })
-const conflict = () =>
-  error(
-    'Updated on another screen. Check the latest information and try again.',
-    409,
-  )
-const invalid = () =>
-  error(
-    'This QR code is invalid, expired or already used. Ask for a new one.',
-    422,
-  )
 function log(d: Workspace, org: number, title: string) {
   d.logs.unshift({ at: Date.now(), org, title })
 }
 function visible(d: Workspace, r: Report, org: number) {
   return org
     ? r.org === org && !d.incoming.includes(r.id)
-    : r.org === 0 || (r.id.startsWith('V-') && !d.outbound.includes(r.id))
+    : r.org === 0 || d.incoming.includes(r.id)
 }
-// A patient has a reference to one specific visit. Never return the other
-// workspace's key, queue or full set of reports to a browser.
-async function collect(db: Records, d: Workspace, now: number) {
-  const pending: Link[] = []
-  for (const link of d.pending) {
-    if (now - link.at > 7 * 86400000) {
-      log(d, link.org, 'QR visit ' + link.id + ' · Expired')
-      continue
-    }
-    const staff: Workspace | null = await db.read(link.staff)
-    const report = staff?.reports.find(
-      (r) => r.id === link.id && r.org === link.org,
-    )
-    const visit = staff?.visits.find(
-      (v) => v.id === link.id && v.org === link.org,
-    )
-    if (report && visit?.status === 'Published') {
-      d.incoming.push(report.id)
-      d.reports.unshift(report)
-      log(d, link.org, 'QR visit ' + link.id + ' · Report available')
-    } else if (
-      visit?.status === 'Rejected' ||
-      (!visit && now - link.at > 60000)
-    ) {
-      log(d, link.org, 'QR visit ' + link.id + ' · Closed')
-    } else pending.push(link)
-  }
-  if (pending.length === d.pending.length) return false
-  d.pending = pending
-  d.reports.sort((a, b) => b.at - a.at)
-  return true
-}
-async function pdf(url: URL, d: Workspace) {
-  const q = url.searchParams
-  if (!['0', '1', '2'].includes(q.get('workspace') || ''))
-    return error('Select a workspace.')
-  const r = d.reports.find(
-    (r) => r.id === q.get('id') && visible(d, r, Number(q.get('workspace'))),
-  )
-  if (!r) return error('Report unavailable. Refresh the reports list.', 404)
-  const bytes = await render(r, q.get('tz') || 'UTC')
-  const disposition = q.get('view') === '1' ? 'inline' : 'attachment'
-  return new Response(new Uint8Array(bytes), {
-    headers: {
-      ...headers,
-      'Content-Type': 'application/pdf',
-      'Content-Disposition':
-        disposition + '; filename="Hema-Nexus-' + r.id + '.pdf"',
-    },
-  })
-}
-export async function handle(req: Request, db: Database) {
+
+export async function handle(
+  req: Request,
+  db: Database,
+  context: { ip?: string; owner?: string } = {},
+) {
   try {
-    return await db.transaction((client) =>
-      dispatch(req, new Records(client, db.legacy)),
+    const url = new URL(req.url)
+    if (
+      req.headers.get('sec-fetch-site') === 'cross-site' ||
+      (req.headers.has('origin') && req.headers.get('origin') !== url.origin)
     )
+      return fail('Open Hema Nexus directly.', 403)
+    const post = req.method === 'POST'
+    if (
+      !post &&
+      !(
+        req.method === 'GET' &&
+        ['/api/report', '/api/results.csv'].includes(url.pathname)
+      )
+    )
+      return fail('Unavailable.', 404)
+    let b: any = {}
+    if (post) {
+      if (!req.headers.get('content-type')?.startsWith('application/json'))
+        return fail('JSON required.', 415)
+      const max = url.pathname === '/api/photo' ? 455000 : 8192
+      if (+(req.headers.get('content-length') ?? 0) > max)
+        return fail('Request too large.', 413)
+      const raw = await req.text()
+      if (raw.length > max) return fail('Request too large.', 413)
+      try {
+        b = JSON.parse(raw)
+      } catch {
+        return fail('Invalid request.')
+      }
+      if (!b || typeof b !== 'object' || Array.isArray(b))
+        return fail('Invalid request.')
+    }
+    const owner = context.owner ?? ownerAccount
+    // Only authentication and pre-scan throttles commit on failed validation.
+    // All multi-record operations roll back on conflict.
+    let denied: Response | undefined
+    const response = await db.transaction(async (sql) => {
+      if (url.pathname === '/api/auth') {
+        const res = await auth(sql, req, b, context.ip ?? 'local', owner)
+        if (!res.ok) {
+          denied = res
+          return answer({})
+        }
+        return res
+      }
+      const account = await session(sql, req)
+      if (!account || (account.role === 3 && owner !== account.account_id))
+        return fail('Sign in again to continue.', 401)
+      if (url.pathname === '/api/admin') return manage(sql, account, b)
+      if (url.pathname === '/api/photo') return photo(sql, account, b)
+      if (account.role === 3 || (post && b.org !== account.role))
+        return fail('Access denied.', 403)
+      if (
+        b.action === 'scan' &&
+        !(await throttle(sql, 'scan:' + account.account_id, 12, 300))
+      ) {
+        denied = fail('Too many scans. Wait five minutes.', 429)
+        return answer({})
+      }
+      const res = await workspace(sql, account, url, b)
+      if (b.action === 'scan' && res.status === 422) {
+        denied = res
+        return answer({})
+      }
+      return res
+    })
+    return denied ?? response
   } catch (problem) {
     if (problem instanceof ConcurrentUpdate) return conflict()
     const code = String((problem as { code?: string })?.code)
-    // Never log database URLs, personal records or session identifiers.
     console.error(
-      'Database request failed',
+      'Workspace operation failed',
       /^[0-9A-Z]{5}$/.test(code) ? code : 'unavailable',
     )
-    return error(
-      'The demo service is temporarily unavailable. Please retry.',
-      503,
-    )
+    return fail('The service is temporarily unavailable. Please retry.', 503)
   }
 }
-async function dispatch(req: Request, db: Records) {
-  const url = new URL(req.url),
+
+async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
+  const db = new Records(sql),
+    uid = account.account_id,
+    org = account.role,
+    key = keyFor(uid),
     now = Date.now()
-  if (
-    req.headers.get('sec-fetch-site') === 'cross-site' ||
-    (req.headers.get('origin') && req.headers.get('origin') !== url.origin)
-  )
-    return error('Open the app directly.', 403)
-  const cookie = url.protocol === 'https:' ? '__Host-hn_demo' : 'hn_demo'
-  const saved = req.headers
-    .get('cookie')
-    ?.split(/; */)
-    .find((s) => s.startsWith(cookie + '='))
-    ?.slice(cookie.length + 1)
-  const existing = saved && /^[a-f0-9]{64}$/.test(saved)
-  const secret = existing ? saved! : id(32)
-  const key = 'demo/' + hash(secret)
-  const cookieValue = (seconds: number) =>
-    cookie +
-    '=' +
-    secret +
-    '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
-    seconds +
-    (url.protocol === 'https:' ? '; Secure' : '')
-  if (
-    ['/api/report', '/api/results.csv'].includes(url.pathname) &&
-    req.method === 'GET'
-  ) {
-    const d: Workspace | null = existing ? await db.read(key) : null
-    if (!d) return error('Open your demo workspace first.', 401)
-    if (url.pathname === '/api/report') return pdf(url, d)
-    const scope = url.searchParams.get('workspace')
-    if (!scope || !['0', '1', '2'].includes(scope))
-      return error('Select a workspace.')
-    return resultsCSV(d.reports.filter((r) => visible(d, r, Number(scope))))
+  const row = await db.read(key)
+  if (url.pathname !== '/api/workspace') {
+    if (!row || url.searchParams.get('workspace') !== String(org))
+      return fail('Report unavailable.', 404)
+    const reports = row.reports.filter((r) => visible(row, r, org))
+    if (url.pathname === '/api/results.csv') {
+      await audit(sql, uid, 'Exported results')
+      return resultsCSV(reports)
+    }
+    const r = reports.find((x) => x.id === url.searchParams.get('id'))
+    if (!r) return fail('Report unavailable.', 404)
+    const patient = r.patientId
+      ? (
+          await sql.query(
+            'SELECT account_id FROM hn_accounts WHERE patient_id=$1',
+            [r.patientId],
+          )
+        ).rows[0]
+      : undefined
+    const person = patient ? await profile(sql, patient.account_id) : undefined
+    const bytes = await render(r, url.searchParams.get('tz') || 'UTC', person)
+    const disposition =
+      url.searchParams.get('view') === '1' ? 'inline' : 'attachment'
+    await audit(sql, uid, 'Opened PDF', r.id)
+    return new Response(new Uint8Array(bytes), {
+      headers: {
+        ...headers,
+        'Content-Type': 'application/pdf',
+        'Content-Disposition':
+          disposition + '; filename="Hema-Nexus-' + r.id + '.pdf"',
+      },
+    })
   }
-  if (url.pathname !== '/api/workspace' || req.method !== 'POST')
-    return error('Unavailable.', 404)
-  if (!req.headers.get('content-type')?.startsWith('application/json'))
-    return error('JSON required.', 415)
-  const raw = await req.text()
-  if (raw.length > 4096) return error('Request too large.', 413)
-  let b
-  try {
-    b = JSON.parse(raw)
-  } catch {
-    return error('Invalid request.')
-  }
-  const a = b?.action,
-    org = b?.org
-  if (![0, 1, 2].includes(org)) return error('Select a workspace.')
-  if (!existing && a !== 'load')
-    return error('Allow cookies and reload the demo.', 401)
-  const row = existing ? await db.read(key) : null
-  if (!row && a !== 'load')
-    return error('Your session ended. Reload the page.', 401)
-  const d: Workspace = row ?? init(now)
-  const revision = row?.revision
+  const a = b.action,
+    d = row ?? init(account),
+    revision = row?.revision
+  if (!row && a !== 'load') return conflict()
+  if (!['load', 'show-qr'].includes(a) && b.revision !== d.revision)
+    return conflict()
   let changed = !row,
     match = '',
-    matchId = ''
-  if (a === 'logout') {
-    await db.close(key)
-    return Response.json(
-      { done: true },
-      { headers: { ...headers, 'Set-Cookie': cookieValue(0) } },
-    )
-  }
-  if (a !== 'load' && a !== 'show-qr' && b.revision !== d.revision)
-    return conflict()
-  const mint = () => {
-    d.token = 'HN-' + id()
-    d.expires = now + 900000
-    d.revoked = false
-  }
+    matchId = '',
+    shared: Report[] = [],
+    pin = ''
   const alias = typeof b.name === 'string' ? b.name.trim() : ''
-  const validName =
-    alias.length >= 2 && alias.length <= 41 && !/[\x00-\x1F]/.test(alias)
   const tests: number[] = b.tests
   const valid =
     Array.isArray(tests) &&
@@ -210,81 +212,127 @@ async function dispatch(req: Request, db: Records) {
     who: string,
     values: Record<number, string>,
     rid: string,
+    patientId?: string,
   ) {
-    d.reports.unshift({
+    const result: Report = {
       id: rid,
       who,
       org,
       values,
       at: now,
       demo: true,
+      patientId,
+      facility: org ? account.display_name : 'Self-test',
       name: indices.length === 1 ? names[indices[0]] + ' test' : 'Health panel',
-    })
-  }
-  if (a === 'load') {
-    if (!org && d.pending.length && (await collect(db, d, now))) changed = true
-  } else if (a === 'show-qr' && !org) {
-    if (!d.revoked && (!d.token || d.expires <= now)) {
-      mint()
-      changed = true
     }
+    d.reports.unshift(result)
+    return result
+  }
+  if (a === 'load' || (a === 'show-qr' && !org)) {
+    // A patient card has no time limit. Loading it never rotates the identifier.
   } else {
     changed = true
     if (a === 'read') d.read = now
     else if (!org) {
-      if (a === 'reset') Object.assign(d, init(now), { revision: d.revision })
-      else if (a === 'rotate' || a === 'revoke') {
-        if (a === 'rotate') mint()
+      if (a === 'rotate' || a === 'revoke' || a === 'pin') {
+        d.pinHash = undefined
+        d.pinUntil = 0
+        await sql.query('DELETE FROM hn_grants WHERE patient=$1', [uid])
+        if (a === 'pin' && d.token) {
+          pin = String(randomInt(10000000, 100000000))
+          d.pinHash = hash(d.token + pin)
+          d.pinUntil = now + 300000
+          log(d, 0, 'QR sharing PIN issued')
+        } else if (a === 'pin') return invalid()
         else {
-          d.revoked = true
-          d.token = ''
-          d.expires = 0
+          d.revoked = a === 'revoke'
+          d.token = d.revoked ? '' : mint()
+          log(d, 0, d.revoked ? 'QR code revoked' : 'QR code replaced')
         }
-        log(d, 0, a === 'rotate' ? 'New QR code issued' : 'QR code revoked')
-      } else if (a === 'profile' && validName) {
+      } else if (a === 'profile' && validName(alias)) {
+        const dob = b.dob || null,
+          sex = b.sex || null
+        if (
+          dob &&
+          (typeof dob !== 'string' ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(dob) ||
+            isNaN(Date.parse(dob)) ||
+            new Date(dob).toISOString().slice(0, 10) !== dob ||
+            dob < '1900-01-01' ||
+            Date.parse(dob) > now)
+        )
+          return fail('Check the date of birth.')
+        if (sex && !['Female', 'Male', 'Other', 'Undisclosed'].includes(sex))
+          return fail('Check the selected sex.')
+        await sql.query(
+          'UPDATE hn_accounts SET display_name=$1,dob=$2,sex=$3 WHERE account_id=$4',
+          [alias, dob, sex, uid],
+        )
         d.name = alias
-        log(d, 0, 'Display name updated')
+        log(d, 0, 'Profile updated')
       } else if (a === 'test' && valid) {
-        report(tests, d.name, simulate(tests), 'HN-' + id(5))
+        report(tests, d.name, simulate(tests), 'HN-' + fresh(8), d.patientId)
         log(d, 0, 'Simulated report available')
-      } else return error('Check the name or selected tests.')
+      } else return fail('Check the profile or selected tests.')
     } else if (a === 'scan' || a === 'visit') {
-      if (typeof b.token !== 'string' || !/^HN-[a-f0-9]{32}$/.test(b.token))
+      if (typeof b.token !== 'string' || !/^HN-[a-f0-9]{48}$/.test(b.token))
         return invalid()
       const target = await db.lookup(b.token)
-      if (!target) return invalid()
-      const remote = target !== key
-      const patient = remote ? await db.read(target) : d
-      if (!patient || patient.token !== b.token || now >= patient.expires)
-        return invalid()
+      if (!target?.startsWith('account/')) return invalid()
+      const pid = target.slice(8),
+        patient = await db.read(target)
       if (
-        patient.logs.filter(
-          (l) => l.at > now - 60000 && l.title.startsWith('QR checked'),
-        ).length >= 15
+        !patient ||
+        patient.token !== b.token ||
+        !(
+          await sql.query(
+            "SELECT 1 FROM hn_accounts WHERE account_id=$1 AND role=0 AND status='active'",
+            [pid],
+          )
+        ).rows.length
       )
-        return error('Try again in a minute.', 429)
+        return invalid()
       if (a === 'scan') {
+        if (
+          typeof b.pin !== 'string' ||
+          !/^\d{8}$/.test(b.pin) ||
+          !patient.pinUntil ||
+          patient.pinUntil < now ||
+          patient.pinHash !== hash(b.token + b.pin)
+        )
+          return invalid()
+        patient.pinUntil = 0
+        patient.pinHash = undefined
+        await sql.query(
+          `INSERT INTO hn_grants(staff_id,patient,qr_digest,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')
+       ON CONFLICT(staff_id,patient) DO UPDATE SET expires_at=excluded.expires_at,qr_digest=excluded.qr_digest`,
+          [uid, pid, hash(b.token)],
+        )
         match = patient.name
         matchId = patient.patientId!
-        log(patient, org, 'QR checked by ' + roles[org])
-        if (remote) log(d, org, 'QR check completed')
+        shared = patient.reports.filter((r) => visible(patient, r, 0))
+        log(patient, 0, 'QR history shared with ' + account.display_name)
+        log(d, org, 'QR history checked')
       } else {
-        if (b.consent !== true) return error('Confirm patient consent.')
+        if (b.consent !== true) return fail('Confirm patient consent.')
+        if (
+          !(
+            await sql.query(
+              'DELETE FROM hn_grants WHERE staff_id=$1 AND patient=$2 AND qr_digest=$3 AND expires_at>now() RETURNING patient',
+              [uid, pid, hash(b.token)],
+            )
+          ).rows.length
+        )
+          return invalid()
         if (
           d.visits.some(
             (v) =>
-              v.org === org &&
-              v.who === patient.name &&
-              v.id.startsWith('V-') &&
-              !['Published', 'Rejected'].includes(v.status) &&
-              !remote &&
-              !d.outbound.includes(v.id),
+              v.patientId === patient.patientId &&
+              !['Rejected', 'Published'].includes(v.status),
           )
         )
-          return error('An open visit already exists in this queue.')
-        if (remote && patient.pending.length >= 8)
-          return error('Refresh the patient reports or close a pending visit.')
-        const visitId = 'V-' + id(6)
+          return fail('This patient already has an open visit.')
+        const visitId = 'V-' + fresh(9)
         d.visits.unshift({
           id: visitId,
           patientId: patient.patientId,
@@ -294,35 +342,32 @@ async function dispatch(req: Request, db: Records) {
           tests: [],
           status: 'Waiting',
         })
-        patient.token = ''
-        patient.expires = 0
-        log(patient, org, roles[org] + ' opened a QR visit')
-        if (remote) {
-          patient.pending.push({ staff: key, id: visitId, at: now, org })
-          d.outbound.push(visitId)
-          log(d, org, 'QR visit opened')
-        }
+        d.outbound.push(visitId)
+        log(patient, 0, 'QR visit opened by ' + account.display_name)
+        log(d, org, 'QR visit opened')
       }
-      // Consume a cross-device code on the issuing record before adding a visit.
-      // A simultaneous scan from another browser cannot reuse it.
-      if (remote) {
-        patient.revision++
-        if (!(await db.save(target, patient, patient.revision - 1)))
-          return conflict()
-      }
-    } else if (a === 'register' && validName) {
+      patient.revision++
+      if (!(await db.save(target, patient, patient.revision - 1)))
+        return conflict()
+      await audit(
+        sql,
+        uid,
+        a === 'scan' ? 'QR history shared' : 'QR visit opened',
+        pid,
+      )
+    } else if (a === 'register' && validName(alias)) {
       d.visits.unshift({
-        id: 'W-' + id(6),
+        id: 'W-' + fresh(9),
         who: alias,
         org,
         at: now,
         tests: [],
         status: 'Waiting',
       })
-      log(d, org, 'Demo walk-in registered')
+      log(d, org, 'Walk-in registered')
     } else {
       const v = d.visits.find((v) => v.id === b.id && v.org === org)
-      if (!v) return error('Visit unavailable.', 403)
+      if (!v) return fail('Visit unavailable.', 403)
       if (a === 'order' && v.status === 'Waiting' && valid) {
         v.tests = tests
         v.status = 'Ordered'
@@ -335,39 +380,55 @@ async function dispatch(req: Request, db: Records) {
       )
         v.status = 'Rejected'
       else if (a === 'publish' && v.status === 'Review' && v.values) {
-        report(v.tests, v.who, v.values, v.id)
+        const result = report(v.tests, v.who, v.values, v.id, v.patientId)
         v.status = 'Published'
-      } else return error('This action is unavailable for this visit.')
+        if (v.patientId) {
+          const patient = (
+            await sql.query(
+              'SELECT account_id FROM hn_accounts WHERE patient_id=$1',
+              [v.patientId],
+            )
+          ).rows[0]
+          if (!patient) return fail('Patient unavailable.', 409)
+          const target = keyFor(patient.account_id),
+            pd = await db.read(target)
+          if (!pd) return conflict()
+          pd.reports.unshift(result)
+          pd.incoming.push(result.id)
+          pd.revision++
+          log(pd, 0, 'New report from ' + account.display_name)
+          if (!(await db.save(target, pd, pd.revision - 1))) return conflict()
+        }
+      } else return fail('Action unavailable for this visit.')
       log(d, org, roles[org] + ' · ' + v.id + ' · ' + v.status)
+      await audit(sql, uid, v.status, v.id)
     }
   }
   if (changed) {
     d.revision++
-    if (!(await db.save(key, d, revision, a === 'reset'))) return conflict()
+    if (!(await db.save(key, d, revision))) return conflict()
   }
-  return Response.json(
-    {
-      name: org ? '' : d.name,
-      patientId: org ? '' : d.patientId,
-      anchor: d.anchor,
-      token: org ? '' : d.token,
-      expires: org ? 0 : d.expires,
-      read: d.read,
-      revision: d.revision,
-      serverTime: now,
-      match,
-      matchId,
-      visits: d.visits.filter((v) => v.org === org),
-      reports: d.reports.filter((r) => visible(d, r, org)),
-      logs: d.logs.filter((l) =>
-        org
-          ? l.org === org
-          : !l.org ||
-            l.title.includes('QR') ||
-            (l.title.includes('V-') &&
-              !d.outbound.some((vid) => l.title.includes(vid))),
-      ),
-    },
-    { headers: { ...headers, 'Set-Cookie': cookieValue(2592000) } },
-  )
+  const person =
+    !org && ['load', 'profile'].includes(a)
+      ? await profile(sql, uid)
+      : undefined
+  return answer({
+    name: d.name,
+    patientId: d.patientId,
+    anchor: d.anchor,
+    token: org ? '' : d.token,
+    expires: 0,
+    read: d.read,
+    revision: d.revision,
+    serverTime: now,
+    match,
+    matchId,
+    shared,
+    pin,
+    pinUntil: d.pinUntil,
+    person,
+    visits: d.visits.filter((v) => v.org === org),
+    reports: d.reports.filter((r) => visible(d, r, org)),
+    logs: d.logs.filter((l) => l.org === org),
+  })
 }

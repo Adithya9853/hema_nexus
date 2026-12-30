@@ -36,6 +36,8 @@ import {
   Info,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
+import { guide, signout } from './gate'
+import type { User, Person } from './model'
 import { PhotoEditor, usePortrait } from './photo'
 import { ExternalLink, Printer } from 'lucide-react'
 import { roles, names, units, Report, Visit, seed, Data, day } from './model'
@@ -224,10 +226,10 @@ function ReportList({
     <p className="empty">No reports to show.</p>
   )
 }
-const modeIcons = [UserRound, Hospital, Building2]
+
 const labels: Record<string, string> = {
   profile: 'My profile',
-  modes: 'Switch workspace',
+  pin: 'Confirm sharing PIN',
   access: 'Access history',
   notice: 'Notifications',
   test: 'Start a test',
@@ -239,15 +241,55 @@ const labels: Record<string, string> = {
   report: 'Test report',
   order: 'Select tests',
   info: 'About this demo',
-  reset: 'Reset demo data?',
-  logout: 'End this demo session?',
+
+  logout: 'Sign out?',
   revoke: 'Revoke QR code?',
   running: 'Test in progress',
 }
-export default function App() {
-  const portrait = usePortrait()
+export default function App({ user }: { user: User }) {
+  const [person, setPerson] = useState<Person>()
+  const [dob, setDob] = useState(''),
+    [sex, setSex] = useState(''),
+    [accessPin, setPin] = useState('')
+  const portrait = usePortrait(person?.photo ?? null)
+  const incoming = useRef(/^#card=(HN-[a-f0-9]{48})$/.exec(location.hash)?.[1])
+  const handleCard = (card: string) => {
+    if (user.role === 0) {
+      go(2)
+      return
+    }
+    C(card)
+    setPin('')
+    S(false)
+    open('pin')
+  }
+  function historyReplace() {
+    window.history.replaceState(null, '', location.pathname)
+  }
+  async function downloadCard() {
+    const svg = document.getElementById('patientQR')
+    if (!svg) return
+    const data = new XMLSerializer().serializeToString(svg)
+    const url = URL.createObjectURL(new Blob([data], { type: 'image/svg+xml' }))
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 976
+      canvas.getContext('2d')!.drawImage(image, 0, 0, 976, 976)
+      const a = document.createElement('a')
+      a.href = canvas.toDataURL('image/png')
+      a.download = 'Hema-Nexus-card.png'
+      a.click()
+    } catch {
+      E('Unable to save the QR. You can use a screenshot instead.')
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
   const [clockOffset, setClockOffset] = useState(0)
-  const [org, O] = useState(0),
+  const org = user.role,
     [tab, T] = useState(0),
     [modal, M] = useState(''),
     [d, D] = useState<Data>(() => seed(0)),
@@ -268,7 +310,15 @@ export default function App() {
     [consent, S] = useState(false),
     [toast, Z] = useState(''),
     [filter, G] = useState('All')
-  const orgRef = useRef(0),
+  useEffect(() => {
+    if (ready && incoming.current) {
+      const card = incoming.current
+      incoming.current = undefined
+      historyReplace()
+      handleCard(card)
+    }
+  }, [ready])
+  const orgRef = useRef(user.role),
     serial = useRef(0),
     popref = useRef<HTMLDivElement>(null)
   const r = d.reports.find((x) => x.id === rid),
@@ -286,7 +336,11 @@ export default function App() {
     E('')
     Z('')
     if (m === 'test' || m === 'order') K([])
-    if (m === 'profile') L(d.name)
+    if (m === 'profile') {
+      L(d.name)
+      setDob(person?.dob ?? '')
+      setSex(person?.sex ?? '')
+    }
     if (m === 'register') L('')
   }
   const go = (t: number) => {
@@ -326,6 +380,10 @@ export default function App() {
         serverTime?: number
       }
       if (key !== serial.current) return
+      if (res.status === 401) {
+        location.reload()
+        return
+      }
       if (!res.ok) {
         if (res.status === 409 || res.status === 422) {
           await request('load', {}, role)
@@ -336,6 +394,7 @@ export default function App() {
       }
       if (data.serverTime) setClockOffset(data.serverTime - Date.now())
       if (action === 'logout') return data
+      if (data.person) setPerson(data.person)
       D(data)
       R(true)
       N(Date.now())
@@ -373,9 +432,18 @@ export default function App() {
     document.addEventListener('mousedown', close)
     document.addEventListener('visibilitychange', sync)
     document.addEventListener('keydown', escape)
+    const onHash = () => {
+      const card = /^#card=(HN-[a-f0-9]{48})$/.exec(location.hash)?.[1]
+      if (card) {
+        historyReplace()
+        handleCard(card)
+      }
+    }
+    window.addEventListener('hashchange', onHash)
     const x = setInterval(() => N(Date.now()), 1000)
     return () => {
       clearInterval(x)
+      window.removeEventListener('hashchange', onHash)
       document.removeEventListener('mousedown', close)
       document.removeEventListener('visibilitychange', sync)
       document.removeEventListener('keydown', escape)
@@ -387,14 +455,6 @@ export default function App() {
       return () => clearTimeout(t)
     }
   }, [toast])
-  function switchRole(n: number) {
-    go(0)
-    O(n)
-    orgRef.current = n
-    R(false)
-    D({ ...seed(0), reports: [], name: '' })
-    request('load', {}, n)
-  }
   function toggle(e: React.MouseEvent) {
     const b = e.currentTarget.getBoundingClientRect(),
       x = b.x + b.width / 2,
@@ -434,33 +494,13 @@ export default function App() {
       ),
     )
   }
-  async function scan(t: string) {
-    C(t)
-    S(false)
-    const res = await request('scan', { token: t })
-    if (res?.match) open('confirm')
-  }
-  async function demoScan(role: number) {
-    B(true)
-    try {
-      // Single-device check-in passes the same opaque value as the visible QR.
-      C(d.token)
-      S(false)
-      const res = await request('scan', { token: d.token }, role)
-      if (res?.match) {
-        go(0)
-        O(role)
-        orgRef.current = role
-        open('confirm')
-      } else {
-        await request()
-        E('This code has expired or changed. Try the latest code.')
-      }
-    } catch {
-      E('Could not scan that code. Try generating a new one.')
-    } finally {
-      B(false)
+  function scan(input: string) {
+    const card = input.trim().split('#card=').at(-1) ?? ''
+    if (!/^HN-[a-f0-9]{48}$/.test(card)) {
+      E('Use a current Hema Nexus patient card.')
+      return
     }
+    handleCard(card)
   }
   async function visitAction(action: string) {
     const data = await request(action, {
@@ -486,7 +526,7 @@ export default function App() {
   }
   const remaining = Math.max(
     0,
-    Math.ceil((d.expires - now - clockOffset) / 1000),
+    Math.ceil(((d.pinUntil ?? 0) - now - clockOffset) / 1000),
   )
   const myQR = (
     <button
@@ -519,7 +559,7 @@ export default function App() {
     </div>
   )
   const segment = (
-    <button className="demo" onClick={() => open('modes')}>
+    <button className="demo" onClick={() => open('info')}>
       <FlaskConical size={15} />
       {org ? roles[org] + ' demo' : 'Demo mode'}
       <ChevronDown size={14} />
@@ -536,10 +576,11 @@ export default function App() {
       <ReportList items={d.reports.slice(0, 3)} open={showReport} />
     </section>
   )
-  const title = org ? roles[org] : d.name.split(' ')[0]
+  const title = org ? d.name || roles[org] : d.name.split(' ')[0]
   const visits = d.visits.filter(
     (v) =>
-      query(v.who + ' ' + v.id) && (filter === 'All' || filter === v.status),
+      query(v.who + ' ' + v.id + ' ' + (v.patientId || '')) &&
+      (filter === 'All' || filter === v.status),
   )
   const queue = (
     <section className="panel pad">
@@ -614,6 +655,14 @@ export default function App() {
       )}
     </section>
   )
+  useEffect(() => {
+    if (modal !== 'confirm') return
+    const t = setTimeout(() => {
+      open('')
+      request()
+    }, 600000)
+    return () => clearTimeout(t)
+  }, [modal])
   const logs = d.logs.filter((x) =>
     modal === 'access' ? x.title.includes('QR') : true,
   )
@@ -663,12 +712,12 @@ export default function App() {
                 className="avatar"
                 onClick={() => P(!pop)}
               >
-                <img src={org ? '/avatar.webp' : portrait.url} alt="" />
+                {org ? <Hospital /> : <img src={portrait.url} alt="" />}
                 <ChevronDown size={16} />
               </button>
               {pop && (
                 <div className="popup stack">
-                  <strong>{org ? roles[org] : d.name}</strong>
+                  <strong>{org ? d.name || roles[org] : d.name}</strong>
                   {!org && (
                     <button onClick={() => open('profile')}>
                       <UserRound />
@@ -676,10 +725,7 @@ export default function App() {
                     </button>
                   )}
                   {!org && myQR}
-                  <button onClick={() => open('modes')}>
-                    <ArrowLeftRight />
-                    Switch workspace
-                  </button>
+                  {guide}
                   <button onClick={() => open('access')}>
                     <History />
                     Access history
@@ -690,7 +736,7 @@ export default function App() {
                   </button>
                   <button onClick={() => open('logout')}>
                     <LogOut />
-                    End demo session
+                    Sign out
                   </button>
                 </div>
               )}
@@ -934,8 +980,8 @@ export default function App() {
               </section>
             )}
             <footer>
-              <button onClick={() => open('modes')}>
-                <ArrowLeftRight />
+              <button onClick={() => open('info')}>
+                <UserRound />
                 {roles[org]} workspace
               </button>
               <button onClick={() => open('info')}>
@@ -964,110 +1010,42 @@ export default function App() {
               {toast}
             </p>
           )}
-          {modal === 'modes' && (
-            <>
-              <p>
-                Try each side of a visit with demo data. Only use fictional
-                information.
-              </p>
-              {roles.map((role, i) => {
-                const Ic = modeIcons[i]
-                return (
-                  <button
-                    className="line item"
-                    key={role}
-                    onClick={() => switchRole(i)}
-                  >
-                    <span className="doc">
-                      <Ic />
-                    </span>
-                    <span className="grow">
-                      <b>{role}</b>
-                      <small>
-                        {
-                          [
-                            'Health ID, tests and reports',
-                            'Patient intake and report review',
-                            'Walk-ins and test queue',
-                          ][i]
-                        }
-                      </small>
-                    </span>
-                    {i === org ? <Check /> : <ChevronRight />}
-                  </button>
-                )
-              })}
-            </>
-          )}
           {modal === 'info' && (
             <>
               <p>
-                Your browser has a 30-day demo session. All measurements, users,
-                facilities and visits are simulated. Use fictional data only.
-                Demo names, visits, activity and results are stored in
-                PostgreSQL. The project owner can review demo records in private
-                lists. Photos stay in this browser.
+                Signed in as <b>{user.username}</b> · {roles[org]}
               </p>
               <p>
-                On a second device or in this browser, switch to a staff
-                workspace to scan a patient QR or paste its token. After
-                publication, refresh Reports on the patient device to collect
-                the result within seven days.
+                Use fictional information. Readings are simulated. The project
+                owner can review demo records in private lists. Saved profile
+                photos are stored on the server and included in linked PDFs.
               </p>
-              <button className="primary" onClick={() => open('modes')}>
-                Switch workspace
+              <p>
+                Patients can reuse the same QR for every visit. Sharing a new
+                PIN lets one approved facility review the report history and
+                open a visit.
+              </p>
+              {guide}
+              <button className="soft" onClick={() => open('logout')}>
+                Sign out
               </button>
-              {org === 0 && (
-                <button className="soft" onClick={() => open('reset')}>
-                  <Trash2 />
-                  Reset demo data
-                </button>
-              )}
             </>
           )}
           {modal === 'logout' && (
             <>
               <p>
-                This removes your demo records and local photo from this
-                session. Reports already shared with another browser may remain
-                there.
+                Your account and reports will be available the next time you
+                sign in.
               </p>
               <button
                 className="primary"
-                disabled={busy}
-                onClick={async () => {
-                  if (await request('logout')) {
-                    try {
-                      localStorage.removeItem('hn-portrait')
-                    } catch {}
-                    location.reload()
-                  }
-                }}
+                onClick={() =>
+                  signout().catch(() =>
+                    E('Could not sign out. Check your connection.'),
+                  )
+                }
               >
-                End session and clear data
-              </button>
-              <button className="soft" onClick={() => open('')}>
-                Cancel
-              </button>
-            </>
-          )}
-          {modal === 'reset' && (
-            <>
-              <p>
-                This clears all simulated visits, reports and QR activity across
-                your three demo workspaces and restores the sample records.
-              </p>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={async () => {
-                  if (await request('reset')) {
-                    go(0)
-                    I(0)
-                  }
-                }}
-              >
-                Reset demo data
+                Sign out
               </button>
               <button className="soft" onClick={() => open('')}>
                 Cancel
@@ -1078,7 +1056,10 @@ export default function App() {
             <>
               <PhotoEditor portrait={portrait} />
               <small>Patient · {d.patientId} · Demo</small>
-              <small>Photos stay in this browser. Use a fictional name.</small>
+              <small>
+                Saved photos and details appear on your PDFs and linked facility
+                PDFs. Use only fictional information.
+              </small>
               <label>
                 Display name
                 <input
@@ -1087,14 +1068,36 @@ export default function App() {
                   onChange={(e) => L(e.target.value)}
                 />
               </label>
+              <div className="profileFields">
+                <label>
+                  Date of birth
+                  <input
+                    type="date"
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    max={new Date().toISOString().slice(0, 10)}
+                  />
+                </label>
+                <label>
+                  Sex
+                  <select value={sex} onChange={(e) => setSex(e.target.value)}>
+                    {['', 'Female', 'Male', 'Other', 'Undisclosed'].map((s) => (
+                      <option key={s} value={s}>
+                        {s || 'Optional'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               <button
                 className="primary"
-                disabled={busy || alias === d.name}
+                disabled={busy || alias.trim().length < 2}
                 onClick={async () => {
-                  if (await request('profile', { name: alias })) open('')
+                  if (await request('profile', { name: alias, dob, sex }))
+                    open('')
                 }}
               >
-                Save name
+                Save profile
               </button>
               {myQR}
               <button className="soft" onClick={() => open('access')}>
@@ -1109,12 +1112,12 @@ export default function App() {
               </b>
               {busy && !d.token ? (
                 <p>Loading your code…</p>
-              ) : d.token && remaining > 0 ? (
+              ) : d.token ? (
                 <>
                   <div className="qr">
                     <QRCodeSVG
                       id="patientQR"
-                      value={d.token}
+                      value={location.origin + '/#card=' + d.token}
                       level="M"
                       size={244}
                       role="img"
@@ -1124,36 +1127,34 @@ export default function App() {
                       marginSize={4}
                     />
                   </div>
-                  <strong>
-                    Expires in {Math.floor(remaining / 60)}:
-                    {String(remaining % 60).padStart(2, '0')}
-                  </strong>
+                  <b>Reusable patient card · No expiry</b>
                   <p>
-                    Scan in the Hospital or Centre workspace for one visit. Only
-                    your demo name and ID are shared. Close this window and
-                    refresh Reports after publication.
+                    Give a PIN only to a verified facility. It can read your
+                    full simulated report history and open one visit. Linked
+                    PDFs include your profile details and photo.
                   </p>
-                  <div className="demotry">
-                    <b>Try a demo check-in</b>
-                    <div className="row">
-                      <button
-                        className="soft"
-                        disabled={busy}
-                        onClick={() => demoScan(1)}
-                      >
-                        <Hospital />
-                        Hospital
-                      </button>
-                      <button
-                        className="soft"
-                        disabled={busy}
-                        onClick={() => demoScan(2)}
-                      >
-                        <Building2 />
-                        Centre
-                      </button>
+                  {d.pin && remaining > 0 && (
+                    <div role="status">
+                      <strong className="sharePin">{d.pin}</strong>
+                      <small>
+                        Single use · {Math.floor(remaining / 60)}:
+                        {String(remaining % 60).padStart(2, '0')} left
+                      </small>
                     </div>
-                  </div>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => request('pin')}
+                  >
+                    {d.pin && remaining
+                      ? 'Replace sharing PIN'
+                      : 'Create sharing PIN'}
+                  </button>
+                  <button className="soft" onClick={downloadCard}>
+                    <Download />
+                    Save QR image
+                  </button>
                   <div className="row">
                     <button
                       className="link"
@@ -1175,19 +1176,23 @@ export default function App() {
                   </div>
                 </>
               ) : (
-                <p>
-                  {d.token
-                    ? 'This code has expired. Generate a new QR below.'
-                    : 'Your QR is inactive. Generate a new QR below.'}
-                </p>
+                <p>Your card is inactive. Generate a new card below.</p>
               )}
               <button
                 className="primary"
                 disabled={busy}
-                onClick={() => request('rotate')}
+                onClick={() => {
+                  if (
+                    !d.token ||
+                    confirm(
+                      'Replace your permanent card? Saved copies will stop working.',
+                    )
+                  )
+                    request('rotate')
+                }}
               >
                 <RefreshCw />
-                Generate new QR
+                {d.token ? 'Replace card' : 'Generate new QR'}
               </button>
               <button className="link" onClick={() => open('access')}>
                 Access history
@@ -1310,11 +1315,57 @@ export default function App() {
             </div>
           )}
           {modal === 'scan' && <Scanner scan={scan} busy={busy} />}
+          {modal === 'pin' && (
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const result = await request('scan', { token, pin: accessPin })
+                if (result?.match) open('confirm')
+              }}
+            >
+              <p>
+                Ask the patient to create a sharing PIN on their QR card. Only
+                proceed with permission to review their history.
+              </p>
+              <label>
+                Sharing PIN
+                <input
+                  autoFocus
+                  inputMode="numeric"
+                  autoComplete="off"
+                  required
+                  value={accessPin}
+                  onChange={(e) =>
+                    setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 8))
+                  }
+                  placeholder="8 digits"
+                />
+              </label>
+              <button
+                className="primary"
+                disabled={busy || accessPin.length !== 8}
+              >
+                Review history
+              </button>
+            </form>
+          )}
           {modal === 'confirm' && (
             <>
               <strong>
                 {d.match} · {d.matchId}
               </strong>
+              <b>Shared history · {d.shared?.length ?? 0} reports</b>
+              <div className="scroll">
+                {d.shared?.map((rep) => (
+                  <details className="sharedReport" key={rep.id}>
+                    <summary>
+                      {date(rep.at)} · {rep.name} · {rep.facility}
+                    </summary>
+                    <Values values={rep.values} />
+                  </details>
+                ))}
+              </div>
               <p>
                 Opening a visit shares only this visit’s published report with
                 the linked demo patient.
@@ -1364,6 +1415,7 @@ export default function App() {
             <>
               <span className="status">{v.status}</span>
               <h3>{v.who}</h3>
+              {v.patientId && <small>{v.patientId}</small>}
               <p>
                 {v.id} · {date(v.at)} · {clock(v.at)}
               </p>

@@ -42,6 +42,8 @@ export const defaults = [
   '28',
 ]
 export type Report = {
+  patientId?: string
+  facility?: string
   id: string
   name: string
   at: number
@@ -60,7 +62,19 @@ export type Visit = {
   status: 'Waiting' | 'Ordered' | 'Review' | 'Published' | 'Rejected'
   values?: Record<number, string>
 }
+export type Person = {
+  name: string
+  patientId: string
+  dob: string | null
+  sex: string | null
+  photo: string | null
+}
+export type User = { role: number; id: string; name: string; username: string }
 export type Data = {
+  person?: Person
+  shared?: Report[]
+  pin?: string
+  pinUntil?: number
   name: string
   anchor: number
   token: string

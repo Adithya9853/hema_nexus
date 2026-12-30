@@ -2,34 +2,34 @@
 import { useState, useRef, useEffect } from 'react'
 import { Camera, ImagePlus, Check, RotateCcw, Trash2 } from 'lucide-react'
 
-export function usePortrait() {
-  const [url, setURL] = useState('/avatar.webp')
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    try {
-      const photo = localStorage.getItem('hn-portrait')
-      if (photo?.startsWith('data:image/jpeg;base64,')) setURL(photo)
-    } catch {
-      setFailed(true)
-    }
-  }, [])
+export function usePortrait(photo: string | null) {
+  const [url, setURL] = useState(photo || '/favicon.svg')
+  useEffect(() => setURL(photo || '/favicon.svg'), [photo])
   async function save(image: Blob | null) {
-    if (image) {
-      const src = await new Promise<string>((resolve, reject) => {
+    let src: string | null = null
+    if (image)
+      src = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader()
         reader.onload = () => resolve(String(reader.result))
         reader.onerror = () => reject(reader.error)
         reader.readAsDataURL(image)
       })
-      localStorage.setItem('hn-portrait', src)
-      setURL(src)
-    } else {
-      localStorage.removeItem('hn-portrait')
-      setURL('/avatar.webp')
-    }
-    setFailed(false)
+    const res = await fetch('/api/photo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photo: src }),
+    })
+    if (res.status === 401) location.reload()
+    if (!res.ok) throw Error()
+    setURL((await res.json()).photo || '/favicon.svg')
   }
-  return { url, custom: url !== '/avatar.webp', save, loading: false, failed }
+  return {
+    url,
+    save,
+    custom: url !== '/favicon.svg',
+    loading: false,
+    failed: false,
+  }
 }
 
 export function PhotoEditor({

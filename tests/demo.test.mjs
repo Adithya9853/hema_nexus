@@ -1,280 +1,258 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { getStore } from '@netlify/blobs'
-import { BlobsServer } from '@netlify/blobs/server'
-import { PDFDocument } from 'pdf-lib'
-import { handle } from '../server/api.ts'
 import { localDatabase } from '../server/local.mjs'
-let server, db, dir, legacy, sql
-const origin = 'https://test.example'
+import { handle } from '../server/api.ts'
+import { TOTP, Secret } from 'otpauth'
+import { PDFDocument } from 'pdf-lib'
+import { randomBytes } from 'node:crypto'
+import jpeg from 'jpeg-js'
+import { writeFile } from 'node:fs/promises'
+let sql, db, owner
+const origin = 'https://example.test'
 before(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'hn-test-'))
-  const token = crypto.randomUUID()
-  server = new BlobsServer({ directory: dir, token, logger: () => {} })
-  const { port } = await server.start()
-  legacy = getStore({
-    siteID: 'test',
-    apiURL: 'http://127.0.0.1:' + port,
-    token,
-    name: 'test',
-    consistency: 'strong',
-  })
-  ;({ db, sql } = await localDatabase(undefined, legacy))
+  ;({ db, sql } = await localDatabase())
 })
 after(async () => {
   await sql.close()
-  await server.stop()
-  await rm(dir, { recursive: true, force: true })
 })
-function browser(cookie = '') {
-  let revision
+function client() {
+  let cookie = '',
+    revision
+  const ip = randomBytes(6).toString('hex')
   return {
-    async call(org, action = 'load', args = {}, status = 200) {
+    async send(path, body, status = 200, otherOrigin = origin) {
       const response = await handle(
-        new Request(origin + '/api/workspace', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', cookie, origin },
-          body: JSON.stringify({ org, action, revision, ...args }),
+        new Request(origin + '/api/' + path, {
+          method: body ? 'POST' : 'GET',
+          headers: {
+            cookie,
+            origin: otherOrigin,
+            'content-type': 'application/json',
+          },
+          body: body ? JSON.stringify(body) : undefined,
         }),
         db,
+        { ip, owner },
       )
-      const result = await response.json()
-      assert.equal(response.status, status, action + ' ' + (result.error || ''))
-      if (response.ok) {
-        const header = response.headers.get('set-cookie')
-        assert.match(header, /HttpOnly.*SameSite=Lax.*Secure/)
-        cookie = header.split(';')[0]
-        revision = result.revision
+      if (response.headers.has('set-cookie'))
+        cookie = response.headers.get('set-cookie').split(';')[0]
+      if (response.headers.get('content-type').includes('application/json')) {
+        const result = await response.json()
+        assert.equal(
+          response.status,
+          status,
+          [path, body?.action, result.error].join(' '),
+        )
+        if (result.revision != null) revision = result.revision
+        return result
       }
-      return result
+      assert.equal(response.status, status)
+      return response
     },
-    csv(org) {
-      return handle(
-        new Request(origin + '/api/results.csv?workspace=' + org, {
-          headers: { cookie },
-        }),
-        db,
-      )
-    },
-    pdf(id, workspace, view = 0) {
-      return handle(
-        new Request(
-          origin +
-            '/api/report?workspace=' +
-            workspace +
-            '&id=' +
-            id +
-            '&view=' +
-            view,
-          { headers: { cookie } },
-        ),
-        db,
-      )
+    call(org, action = 'load', args = {}, status = 200) {
+      return this.send('workspace', { action, org, revision, ...args }, status)
     },
   }
 }
-test('Two devices, QR consent, replay prevention, publication and isolated PDFs', async () => {
-  const a = browser(),
-    b = browser(),
-    c = browser()
-  await a.call(0)
-  await b.call(1)
+async function enroll(role, username, app = client()) {
+  const password = randomBytes(20).toString('hex')
+  const secret = new Secret({ size: 20 }),
+    otp = new TOTP({ secret }).generate()
+  const form = { username, role, password, otp }
+  const { id, recovery } = await app.send('auth', {
+    ...form,
+    name: 'Test ' + username,
+    action: 'signup',
+    factor: role ? secret.base32 : '',
+  })
+  return {
+    app,
+    form,
+    id,
+    recovery,
+    login: () => app.send('auth', { ...form, action: 'signin' }),
+  }
+}
+test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, PDF with photo, logout and suspension', async () => {
+  const p = await enroll(0, 'alice'),
+    h = await enroll(1, 'clinic'),
+    lab = await enroll(2, 'center'),
+    admin = await enroll(3, 'owner'),
+    other = await enroll(0, 'other')
+  const u = p.app,
+    f = h.app,
+    m = admin.app
+  await client().call(0, 'load', {}, 401)
+  await m.send('auth', { ...admin.form, action: 'signin', otp: 'invalid' }, 401)
+  assert.ok((await admin.login()).pending)
+  owner = admin.id
+  await sql.query('UPDATE hn_accounts SET last_step=NULL WHERE account_id=$1', [
+    owner,
+  ])
+  assert.equal((await admin.login()).account.role, 3)
+  await admin.app.send('auth', { ...admin.form, action: 'signin' }, 401)
+  await p.login()
+  await other.login()
+  assert.ok((await h.login()).pending)
+  await f.call(1, 'load', {}, 401)
+  await u.send('admin', { action: 'list', view: 'accounts' }, 403)
+  await u.call(1, 'load', {}, 403)
+  await u.call(0, 'load', {}, 200)
+  const one = await u.call(0, 'profile', {
+    name: 'Fictional Patient',
+    dob: '2000-02-28',
+    sex: 'Female',
+  })
+  const { token } = one
+  const jpegBytes = jpeg.encode(
+    { width: 448, height: 448, data: Buffer.alloc(448 * 448 * 4, 128) },
+    85,
+  ).data
+  await u.send('photo', {
+    photo: 'data:image/jpeg;base64,' + jpegBytes.toString('base64'),
+  })
+  await u.send('photo', { photo: 'not an image' }, 400)
+  await u.call(0, 'test', { tests: [3] })
+  for (const view of ['accounts', 'results', 'reports', 'activity', 'visits'])
+    assert.ok(
+      Array.isArray((await m.send('admin', { action: 'list', view })).rows),
+    )
+  for (const facility of [h, lab]) {
+    const a = facility.app,
+      org = facility.form.role
+    await m.send('admin', {
+      action: 'manage',
+      target: facility.id,
+      command: 'approve',
+    })
+    await sql.query(
+      'UPDATE hn_accounts SET last_step=NULL WHERE account_id=$1',
+      [facility.id],
+    )
+    await facility.login()
+    await a.call(org)
+    await a.call(org, 'scan', { token }, 422)
+    const { pin } = await u.call(0, 'pin')
+    const match = await a.call(org, 'scan', { token, pin })
+    assert.equal(match.match, 'Fictional Patient')
+    assert.equal(match.shared.length, org)
+    await a.call(org, 'scan', { token, pin }, 422)
+    await a.call(org, 'visit', { token, consent: false }, 400)
+    const id = (await a.call(org, 'visit', { token, consent: true })).visits[0]
+      .id
+    await a.call(org, 'visit', { token, consent: true }, 422)
+    await a.call(org, 'order', {
+      id,
+      tests: Array.from({ length: 12 }, (_, i) => i),
+    })
+    await a.call(org, 'run', { id })
+    await a.call(org, 'publish', { id })
+    const after = await u.call(0)
+    assert.equal(after.token, token)
+    assert.equal(after.reports[0].id, id)
+    const path = 'report?workspace=0&id=' + id
+    await other.app.call(0)
+    await other.app.send(path, null, 404)
+    const pdf = await (await u.send(path)).arrayBuffer()
+    assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1)
+    if (process.env.SAMPLE_PDF)
+      await writeFile(process.env.SAMPLE_PDF, new Uint8Array(pdf))
+    assert.match(
+      await (await u.send('results.csv?workspace=0')).text(),
+      new RegExp(id),
+    )
+  }
+  await m.send('admin', { action: 'manage', command: 'block', target: h.id })
+  await f.call(1, 'load', {}, 401)
+  await u.call(0, 'revoke')
+  assert.notEqual((await u.call(0, 'rotate')).token, token)
+  await u.send('auth', { action: 'logout' })
+  await u.call(0, 'load', {}, 401)
+  await p.login()
+  assert.equal((await u.call(0)).reports.length, 3)
+})
+test('Recovery rotates the key and revokes previous sessions', async () => {
+  const p = await enroll(0, 'recoverme')
+  await p.login()
+  const form = {
+    ...p.form,
+    action: 'recover',
+    password: randomBytes(20).toString('hex'),
+    recovery: p.recovery,
+  }
+  const c = client(),
+    renewed = await c.send('auth', form)
+  assert.notEqual(renewed.recovery, p.recovery)
+  await c.send('auth', form, 401)
+  await p.app.call(0, 'load', {}, 401)
+  await c.send('auth', { ...form, action: 'signin' })
   await c.call(0)
-  await a.call(0, 'profile', { name: 'Riya Shah' })
-  const { token, patientId } = await a.call(0, 'show-qr')
-  assert.match(token, /^HN-[0-9a-f]{32}$/)
-  const scan = await b.call(1, 'scan', { token })
-  assert.equal(scan.match, 'Riya Shah')
-  assert.equal(scan.matchId, patientId)
-  assert.equal(scan.reports.length, 0)
-  assert.equal(scan.token, '')
-  await b.call(1, 'visit', { token }, 400)
+})
+test('Cross-site requests, stale updates, walk-in and wrong-role restrictions', async () => {
+  const p = await enroll(0, 'security')
+  await p.login()
+  await p.app.call(0)
+  await p.app.call(0, 'profile', { revision: 0, name: 'Other' }, 409)
+  await p.app.call(0, 'register', { name: 'Fake' }, 400)
+  await p.app.send(
+    'workspace',
+    { action: 'load', org: 0 },
+    403,
+    'https://unrelated.example',
+  )
+  await p.app.send('results.csv?workspace=1', null, 404)
+})
+test('Repeated failed authentication attempts remain rate limited', async () => {
+  const c = client()
+  for (let i = 0; i < 13; i++)
+    await c.send(
+      'auth',
+      { action: 'signin', username: 'throttle', role: 0, password: 'wrong' },
+      i === 12 ? 429 : 401,
+    )
+})
+test('An idle session expires even when the account screen checks its status', async () => {
+  const p = await enroll(0, 'inactive')
+  await p.login()
+  await sql.query(
+    "UPDATE hn_sessions SET seen_at=now()-interval '26 minutes' WHERE account_id=$1",
+    [p.id],
+  )
+  assert.equal((await p.app.send('auth', { action: 'me' })).account.id, p.id)
+  await sql.query(
+    "UPDATE hn_sessions SET seen_at=seen_at-interval '5 minutes' WHERE account_id=$1",
+    [p.id],
+  )
+  await p.app.call(0, 'load', {}, 401)
+})
+test('Consent expires, replacement invalidates access and a walk-in stays with the facility', async () => {
+  const p = await enroll(0, 'cardholder'),
+    f = await enroll(1, 'stafftest')
+  await sql.query(
+    "UPDATE hn_accounts SET status='active' WHERE account_id=$1",
+    [f.id],
+  )
+  await f.login()
+  await p.login()
+  const { token } = await p.app.call(0)
+  await f.app.call(1)
+  let { pin } = await p.app.call(0, 'pin')
+  await sql.query(
+    "UPDATE hn_workspaces SET state=jsonb_set(state,'{pinUntil}','1') WHERE session_key=$1",
+    ['account/' + p.id],
+  )
+  await f.app.call(1, 'scan', { token, pin }, 422)
+  pin = (await p.app.call(0, 'pin')).pin
+  await f.app.call(1, 'scan', { token, pin })
+  await p.app.call(0)
+  await p.app.call(0, 'rotate')
+  await f.app.call(1, 'visit', { token, consent: true }, 422)
   const {
     visits: [{ id }],
-  } = await b.call(1, 'visit', { token, consent: true })
-  await c.call(2, 'scan', { token }, 422)
-  assert.equal((await a.call(0)).token, '')
-  await b.call(2, 'order', { id, tests: [0] }, 403)
-  await b.call(1, 'order', { id, tests: [0, 0] }, 400)
-  await b.call(1, 'order', {
-    id,
-    tests: Array.from({ length: 12 }, (_, i) => i),
-  })
-  await b.call(1, 'run', { id })
-  assert.equal((await a.call(0)).reports.length, 4)
-  await b.call(1, 'publish', { id })
-  assert.equal((await a.call(0)).reports[0].id, id)
-  assert.equal((await a.call(0)).reports.length, 5)
-  assert.equal((await b.call(0)).reports.length, 4)
-  assert.equal((await c.pdf(id, 0)).status, 404)
-  assert.equal((await a.pdf(id, 1)).status, 404)
-  assert.equal((await b.pdf(id, 0)).status, 404)
-  const patient = await (await a.csv(0)).text()
-  assert.ok(patient.includes(id))
-  assert.ok(!(await (await b.csv(0)).text()).includes(id))
-  assert.ok(!(await (await c.csv(0)).text()).includes(id))
-  assert.equal(
-    (
-      await sql.query('SELECT * FROM hn_collected_results WHERE report_id=$1', [
-        id,
-      ])
-    ).rows.length,
-    12,
-  )
-  assert.equal(
-    (await sql.query('SELECT * FROM hn_measurements WHERE report_id=$1', [id]))
-      .rows.length,
-    24,
-  )
-  const pdf = await a.pdf(id, 0)
-  assert.match(pdf.headers.get('content-disposition'), /^attachment/)
-  assert.equal(
-    (await PDFDocument.load(await pdf.arrayBuffer())).getPageCount(),
-    1,
-  )
-  assert.match(
-    (await b.pdf(id, 1, 1)).headers.get('content-disposition'),
-    /^inline/,
-  )
-})
-test('Single browser QR, revocation, rotation, walk-in isolation, reset and logout', async () => {
-  const u = browser()
-  await u.call(0)
-  const old = await u.call(0, 'show-qr')
-  await u.call(0, 'revoke')
-  assert.equal((await u.call(0, 'show-qr')).token, '')
-  await u.call(1, 'scan', { token: old.token }, 422)
-  const { token } = await u.call(0, 'rotate')
-  await u.call(2, 'scan', { token })
-  const checkIn = await u.call(2, 'visit', { token, consent: true })
-  const id = checkIn.visits[0].id
-  await u.call(2, 'order', { id, tests: [4] })
-  await u.call(2, 'run', { id })
-  await u.call(2, 'publish', { id })
-  assert.equal((await u.call(0)).reports[0].id, id)
-  const walk = await u.call(1, 'register', { name: 'Demo Walkin' })
-  const w = walk.visits[0].id
-  await u.call(1, 'order', { id: w, tests: [3] })
-  await u.call(1, 'run', { id: w })
-  await u.call(1, 'publish', { id: w })
-  assert.equal((await u.pdf(w, 0)).status, 404)
-  assert.equal((await u.call(0, 'test', { tests: [1, 2] })).reports.length, 6)
-  assert.equal((await u.call(0, 'reset')).reports.length, 4)
-  await u.call(0, 'logout')
-  assert.equal((await u.pdf('HN-3812', 0)).status, 401)
-})
-test('Stale updates and cross-site writes cannot change the workspace', async () => {
-  const u = browser()
-  const { revision } = await u.call(0)
-  await u.call(0, 'profile', { name: 'Demo Patient' })
-  await u.call(0, 'profile', { name: 'Old Name', revision }, 409)
-  assert.equal((await u.call(0)).name, 'Demo Patient')
-  assert.equal(
-    (
-      await handle(
-        new Request(origin + '/api/workspace', {
-          method: 'POST',
-          headers: { origin: 'https://other.example' },
-        }),
-        db,
-      )
-    ).status,
-    403,
-  )
-})
-
-test('Database views, scoped CSV, spreadsheet safety, reset and deletion', async () => {
-  const u = browser()
-  assert.equal((await u.csv(0)).status, 401)
-  const { patientId } = await u.call(0)
-  assert.equal((await u.csv(99)).status, 400)
-  await u.call(0, 'profile', { name: '=SUM(1,2)' })
-  const record = await u.call(0, 'test', { tests: [1, 4, 9] })
-  const rid = record.reports[0].id
-  const csv = await u.csv(0)
-  assert.match(csv.headers.get('content-type'), /^text\/csv/)
-  const text = await csv.text()
-  assert.ok(text.includes('"\'=SUM(1,2)"'))
-  assert.equal(text.split('\r\n').filter((row) => row.includes(rid)).length, 3)
-  const profile = await sql.query(
-    'SELECT * FROM hn_profiles WHERE patient_id=$1',
-    [patientId],
-  )
-  const wid = profile.rows[0].workspace_id
-  assert.equal(profile.rows[0].display_name, '=SUM(1,2)')
-  const results = await sql.query(
-    'SELECT * FROM hn_collected_results WHERE workspace_id=$1',
-    [wid],
-  )
-  assert.equal(results.rows.length, 3)
-  assert.equal(
-    results.rows.find((r) => r.measurement === 'Blood pressure').unit,
-    'mmHg',
-  )
-  assert.equal(
-    (await sql.query('SELECT * FROM hn_activity WHERE workspace_id=$1', [wid]))
-      .rows.length,
-    2,
-  )
-  await u.call(0, 'reset')
-  assert.equal(
-    (
-      await sql.query(
-        'SELECT * FROM hn_collected_results WHERE workspace_id=$1',
-        [wid],
-      )
-    ).rows.length,
-    0,
-  )
-  await u.call(0, 'logout')
-  assert.equal(
-    (await sql.query('SELECT * FROM hn_reports WHERE workspace_id=$1', [wid]))
-      .rows.length,
-    0,
-  )
-})
-
-test('Existing Blobs sessions import once and do not return after logout', async () => {
-  const { seed } = await import('../app/model.ts')
-  const { hash } = await import('../server/database.ts')
-  const secret = 'a'.repeat(64),
-    cookie = '__Host-hn_demo=' + secret
-  const old = {
-    ...seed(Date.now()),
-    name: 'Legacy demo',
-    patientId: 'HN-OLD',
-    pending: [],
-    outbound: [],
-    incoming: [],
-    revoked: false,
-  }
-  await legacy.setJSON('demo/' + hash(secret), old)
-  const user = browser(cookie)
-  assert.equal((await user.call(0)).name, 'Legacy demo')
-  await user.call(0, 'profile', { name: 'New demo' })
-  assert.equal((await browser(cookie).call(0)).name, 'New demo')
-  await user.call(0, 'logout')
-  assert.equal((await browser(cookie).csv(0)).status, 401)
-  assert.notEqual((await browser(cookie).call(0)).name, 'Legacy demo')
-})
-
-test('A conflict rolls back both workspace changes including QR consumption', async () => {
-  const { Records } = await import('../server/database.ts')
-  const u = browser()
-  await u.call(0)
-  const { token } = await u.call(0, 'show-qr')
-  const response = await db.transaction(async (tx) => {
-    const store = new Records(tx)
-    const key = await store.lookup(token)
-    const state = await store.read(key)
-    state.token = ''
-    assert.equal(await store.save(key, state, state.revision), true)
-    assert.equal(await store.lookup(token), null)
-    return new Response(null, { status: 409 })
-  })
-  assert.equal(response.status, 409)
-  assert.equal((await u.call(0)).token, token)
+  } = await f.app.call(1, 'register', { name: 'Test walk-in' })
+  await f.app.call(1, 'order', { id, tests: [1, 2] })
+  await f.app.call(1, 'run', { id })
+  await f.app.call(1, 'publish', { id })
+  assert.equal((await p.app.call(0)).reports.length, 0)
+  await p.app.send('report?workspace=0&id=' + id, null, 404)
 })
