@@ -1,8 +1,106 @@
 import { type Queryable } from './database.ts'
-import { answer, audit, fail, type Account } from './auth.ts'
+import { answer, audit, fail, headers, type Account } from './auth.ts'
+
+import { profile } from './profile.ts'
+import { render } from './pdf.ts'
+import type { Report } from '../app/model.ts'
+
+async function patientRecord(sql: Queryable, owner: Account, b: any) {
+  const { patientId, reportId } = b
+  if (typeof patientId !== 'string' || !/^HN-[A-F0-9]{16}$/.test(patientId))
+    return fail('Patient unavailable.', 404)
+  const pdf = b.action === 'patient-pdf'
+  if (
+    pdf &&
+    reportId !== 'all' &&
+    (typeof reportId !== 'string' ||
+      !/^(HN-[a-f0-9]{16}|V-[a-f0-9]{18})$/.test(reportId))
+  )
+    return fail('Select a report or all reports.')
+  const account = (
+    await sql.query(
+      'SELECT account_id,login,status,created_at FROM hn_accounts WHERE patient_id=$1 AND role=0',
+      [patientId],
+    )
+  ).rows[0]
+  if (!account) return fail('Patient unavailable.', 404)
+  const person = await profile(sql, account.account_id)
+  if (!person || person.patientId !== patientId)
+    return fail('Patient unavailable.', 404)
+  // A linked report already has a patient copy. Never join by name or return the facility duplicate.
+  const reports: Report[] = (
+    await sql.query(
+      `SELECT r.data FROM hn_reports r JOIN hn_workspaces w ON w.id=r.workspace_id
+   WHERE w.session_key=$1 AND r.data->>'patientId'=$2 AND r.source IN ('received','self_test')
+   AND ($3::text IS NULL OR r.report_id=$3)
+   ORDER BY r.recorded_at DESC,r.report_id`,
+      [
+        'account/' + account.account_id,
+        patientId,
+        pdf && reportId !== 'all' ? reportId : null,
+      ],
+    )
+  ).rows.map((r) => r.data)
+  if (pdf) {
+    if (!reports.length)
+      return fail('No published report found for this patient.', 404)
+    const bytes = await render(
+      reports,
+      typeof b.tz === 'string' ? b.tz : 'UTC',
+      person,
+    )
+    await audit(
+      sql,
+      owner.account_id,
+      reportId === 'all'
+        ? 'Downloaded all reports (' + reports.length + ')'
+        : 'Downloaded report ' + reportId,
+      account.account_id,
+    )
+    return new Response(new Uint8Array(bytes), {
+      headers: {
+        ...headers,
+        'Content-Type': 'application/pdf',
+        'Content-Disposition':
+          'attachment; filename="Hema-Nexus-' +
+          patientId +
+          '-' +
+          reportId +
+          '.pdf"',
+      },
+    })
+  }
+  // Select only visit metadata. Unpublished readings stay inside the facility workflow.
+  const visits = (
+    await sql.query(
+      `SELECT v.visit_id AS id, v.opened_at AS opened, v.facility AS org,
+          w.state->>'name' AS facility, v.status, v.data->'tests' AS tests
+   FROM hn_visits v JOIN hn_workspaces w ON w.id=v.workspace_id
+   WHERE v.data->>'patientId'=$1 AND v.visit_id LIKE 'V-%'
+   ORDER BY v.opened_at DESC, v.visit_id`,
+      [patientId],
+    )
+  ).rows
+  await audit(
+    sql,
+    owner.account_id,
+    'Viewed patient record',
+    account.account_id,
+  )
+  return answer({
+    person,
+    login: account.login,
+    registered: account.created_at,
+    status: account.status,
+    visits,
+    reports,
+  })
+}
 
 export async function manage(sql: Queryable, a: Account, b: any) {
   if (a.role !== 3) return fail('Owner access required.', 403)
+  if (b.action === 'patient' || b.action === 'patient-pdf')
+    return patientRecord(sql, a, b)
   if (b.action === 'manage') {
     if (
       typeof b.target !== 'string' ||

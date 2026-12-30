@@ -15,10 +15,11 @@ import {
   RefreshCw,
   LogOut,
   Shield,
-  Copy,
+  ChevronRight,
 } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import App from './page'
+import PatientRecord from './PatientRecord'
 import { type User } from './model'
 import './gate.css'
 const labels = ['Patient', 'Hospital', 'Diagnostic centre', 'Admin']
@@ -507,6 +508,12 @@ function Login({ enter }: { enter: (a: User) => void }) {
   )
 }
 function Admin() {
+  const [patientId, openPatient] = useState('')
+  const linked = (row: Record<string, any>) =>
+    ['accounts', 'visits', 'results', 'reports'].includes(view) &&
+    typeof row.patient_id === 'string' &&
+    /^HN-[A-F0-9]{16}$/.test(row.patient_id)
+
   const [view, setView] = useState('accounts'),
     [page, setPage] = useState(0),
     [query, Q] = useState(''),
@@ -534,6 +541,14 @@ function Admin() {
       current = false
     }
   }, [view, page, search, version])
+  const nameColumn = view === 'accounts' ? 'name' : 'patient_name'
+  const keys = Object.keys(data?.rows[0] ?? {})
+  const columns = [
+    ...(keys.includes(nameColumn) ? [nameColumn] : []),
+    ...keys.filter(
+      (k) => k !== nameColumn && (view !== 'accounts' || k !== 'id'),
+    ),
+  ]
   async function manage(target: string, command: string, name: string) {
     if (
       !confirm(
@@ -570,6 +585,13 @@ function Admin() {
             Sign out
           </button>
         </div>
+        {patientId && (
+          <PatientRecord
+            key={patientId}
+            patientId={patientId}
+            close={() => openPatient('')}
+          />
+        )}
         <h1>Admin dashboard</h1>
         <p>Demo records · Verify facilities independently before approval.</p>
         <div className="counts">
@@ -629,7 +651,7 @@ function Admin() {
               <table>
                 <thead>
                   <tr>
-                    {Object.keys(data.rows[0]).map((k) => (
+                    {columns.map((k) => (
                       <th key={k}>{k.replaceAll('_', ' ')}</th>
                     ))}
                     {view === 'accounts' && <th>Controls</th>}
@@ -637,20 +659,52 @@ function Admin() {
                 </thead>
                 <tbody>
                   {data.rows.map((r, i) => (
-                    <tr key={i}>
-                      {Object.entries(r).map(([k, v]) => (
-                        <td key={k}>
-                          {k === 'role'
-                            ? labels[v]
-                            : v == null
-                              ? '—'
-                              : /^\d{4}-\d\d-\d\dT/.test(String(v))
-                                ? new Date(v).toLocaleString()
-                                : String(v)}
-                        </td>
-                      ))}
+                    <tr
+                      key={i}
+                      className={linked(r) ? 'patientRow' : undefined}
+                      onClick={
+                        linked(r) ? () => openPatient(r.patient_id) : undefined
+                      }
+                    >
+                      {columns.map((k) => {
+                        const v = r[k]
+                        return (
+                          <td key={k}>
+                            {k === nameColumn && linked(r) ? (
+                              <button
+                                className="recordLink"
+                                aria-label={
+                                  'Open patient record for ' +
+                                  v +
+                                  ' ' +
+                                  r.patient_id
+                                }
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openPatient(r.patient_id)
+                                }}
+                              >
+                                <UserRound />
+                                {v}
+                                <ChevronRight />
+                              </button>
+                            ) : k === 'role' ? (
+                              labels[v]
+                            ) : v == null ? (
+                              '—'
+                            ) : /^\d{4}-\d\d-\d\dT/.test(String(v)) ? (
+                              new Date(v).toLocaleString()
+                            ) : (
+                              String(v)
+                            )}
+                          </td>
+                        )
+                      })}
                       {view === 'accounts' && (
-                        <td>
+                        <td
+                          className="accountActions"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="row">
                             {(r.status === 'blocked'
                               ? ['restore']

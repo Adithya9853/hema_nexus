@@ -397,7 +397,7 @@
   position: sticky;
   top: 0;
 }
-.tableBox td:last-child:has(button) {
+.tableBox td.accountActions {
   position: sticky;
   right: 0;
   background: var(--panel);

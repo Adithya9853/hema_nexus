@@ -278,3 +278,84 @@ test('Repeated PDF renders embed each portrait from the start of its own JPEG', 
     assert.ok(Buffer.from(pdf).includes(bytes))
   }
 })
+
+test('Owner patient view and all-report PDF isolate same-name patients and include only linked records', async () => {
+  const admin = await enroll(3, 'chartowner'),
+    p = await enroll(0, 'firstcase'),
+    other = await enroll(0, 'secondcase'),
+    f = await enroll(2, 'chartlab')
+  owner = admin.id
+  await admin.login()
+  const m = admin.app
+  await m.send('admin', { action: 'manage', command: 'approve', target: f.id })
+  await f.login()
+  const staff = f.app
+  await staff.call(2)
+  for (const user of [p, other]) {
+    await user.login()
+    await user.app.call(0)
+    await user.app.call(0, 'profile', {
+      name: 'Same Name',
+      dob: '2000-02-28',
+      sex: 'Female',
+    })
+  }
+  const { patientId, token } = await p.app.call(0)
+  const view = { action: 'patient', patientId }
+  const all = { action: 'patient-pdf', patientId, reportId: 'all' }
+  for (const request of [view, all]) {
+    await client().send('admin', request, 401)
+    await p.app.send('admin', request, 403)
+    await staff.send('admin', request, 403)
+    await m.send('admin', { ...request, patientId: 'invalid' }, 404)
+  }
+  assert.equal((await m.send('admin', view)).reports.length, 0)
+  await m.send('admin', all, 404)
+  await m.send('admin', { action: 'patient-pdf', patientId }, 400)
+  const otherTest = await other.app.call(0, 'test', { tests: [0] })
+  await m.send('admin', { ...all, reportId: otherTest.reports[0].id }, 404)
+  await staff.call(2, 'register', { name: 'Same Name' })
+  const self = await p.app.call(0, 'test', { tests: [1, 3] })
+  const { pin } = await p.app.call(0, 'pin')
+  await staff.call(2, 'scan', { token, pin })
+  const id = (await staff.call(2, 'visit', { token, consent: true })).visits[0]
+    .id
+  await staff.call(2, 'order', { id, tests: [1, 3, 4] })
+  await staff.call(2, 'run', { id })
+  const first = await m.send('admin', view)
+  assert.equal(first.person.name, 'Same Name')
+  assert.equal(first.person.dob, '2000-02-28')
+  assert.equal(first.login, 'firstcase')
+  assert.equal(first.visits.length, 1)
+  assert.equal(first.visits[0].facility, 'Test chartlab')
+  assert.equal(first.visits[0].status, 'Review')
+  assert.ok(!('values' in first.visits[0]))
+  assert.equal(first.reports.length, 1)
+  assert.ok(!JSON.stringify(first).includes(token))
+  await staff.call(2, 'publish', { id })
+  const final = await m.send('admin', view)
+  assert.equal(final.visits[0].status, 'Published')
+  assert.deepEqual(
+    final.reports.map((r) => r.id),
+    [id, self.reports[0].id],
+  )
+  assert.equal(Object.keys(final.reports[0].values).length, 3)
+  for (const reportId of ['all', id, self.reports[0].id]) {
+    const res = await m.send('admin', { ...all, reportId })
+    assert.equal(res.headers.get('content-type'), 'application/pdf')
+    assert.match(res.headers.get('cache-control'), /no-store/)
+    assert.equal(
+      (await PDFDocument.load(await res.arrayBuffer())).getPageCount(),
+      reportId === 'all' ? 2 : 1,
+    )
+  }
+  const events = (
+    await m.send('admin', {
+      action: 'list',
+      view: 'activity',
+      search: 'firstcase',
+    })
+  ).rows
+  assert.ok(events.some((e) => e.event === 'Viewed patient record'))
+  assert.ok(events.some((e) => e.event === 'Downloaded all reports (2)'))
+})
