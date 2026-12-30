@@ -256,3 +256,25 @@ test('Consent expires, replacement invalidates access and a walk-in stays with t
   assert.equal((await p.app.call(0)).reports.length, 0)
   await p.app.send('report?workspace=0&id=' + id, null, 404)
 })
+test('Repeated PDF renders embed each portrait from the start of its own JPEG', async () => {
+  const { render } = await import('../server/pdf.ts')
+  for (let i = 1; i <= 12; i++) {
+    const bytes = jpeg.encode(
+      { width: 448, height: 448, data: Buffer.alloc(448 * 448 * 4, 16 * i) },
+      88,
+    ).data
+    const pdf = await render(
+      {
+        id: 'self-' + i,
+        who: 'Example',
+        org: 0,
+        at: Date.now(),
+        values: { 1: '120/80' },
+        name: 'Test',
+      },
+      'UTC',
+      { photo: 'data:image/jpeg;base64,' + bytes.toString('base64') },
+    )
+    assert.ok(Buffer.from(pdf).includes(bytes))
+  }
+})

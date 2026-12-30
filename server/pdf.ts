@@ -73,8 +73,9 @@ export async function render(r: Report, tz: string, patient?: Person) {
   rect(34, 758, 526, 1, pale)
   rect(34, 633, 526, 112, pale)
   if (patient?.photo) {
+    // pdf-lib reads from byte zero of the backing ArrayBuffer. Copy out of the Node buffer pool.
     const photo = await doc.embedJpg(
-      Buffer.from(patient.photo.split(',')[1], 'base64'),
+      Uint8Array.from(Buffer.from(patient.photo.split(',')[1], 'base64')),
     )
     page.drawImage(photo, { x: 47, y: 647, width: 84, height: 84 })
   } else {
