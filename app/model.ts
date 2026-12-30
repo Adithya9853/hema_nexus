@@ -70,7 +70,18 @@ export type Person = {
   photo: string | null
 }
 export type User = { role: number; id: string; name: string; username: string }
+export const facilityFields = {
+  contact: 'Contact person',
+  phone: 'Phone',
+  email: 'Email',
+  registration: 'Registration number',
+  address: 'Address',
+} as const
+export type FacilityDetails = Partial<
+  Record<keyof typeof facilityFields, string>
+>
 export type Data = {
+  facilityDetails?: FacilityDetails
   person?: Person
   shared?: Report[]
   pin?: string

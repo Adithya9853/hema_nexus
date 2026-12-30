@@ -40,7 +40,17 @@ import { guide, signout } from './gate'
 import type { User, Person } from './model'
 import { PhotoEditor, usePortrait } from './photo'
 import { ExternalLink, Printer } from 'lucide-react'
-import { roles, names, units, Report, Visit, seed, Data, day } from './model'
+import {
+  facilityFields,
+  roles,
+  names,
+  units,
+  Report,
+  Visit,
+  seed,
+  Data,
+  day,
+} from './model'
 import { Snapshot, Trends, history, date, clock, Icon } from './charts'
 import Scanner from './scanner'
 const navigation = [
@@ -229,6 +239,7 @@ function ReportList({
 
 const labels: Record<string, string> = {
   profile: 'My profile',
+  facility: 'Facility profile',
   pin: 'Confirm sharing PIN',
   access: 'Access history',
   notice: 'Notifications',
@@ -712,7 +723,11 @@ export default function App({ user }: { user: User }) {
                 className="avatar"
                 onClick={() => P(!pop)}
               >
-                {org ? <Hospital /> : <img src={portrait.url} alt="" />}
+                {org ? (
+                  <Hospital className="facilityAvatar" />
+                ) : (
+                  <img src={portrait.url} alt="" />
+                )}
                 <ChevronDown size={16} />
               </button>
               {pop && (
@@ -722,6 +737,12 @@ export default function App({ user }: { user: User }) {
                     <button onClick={() => open('profile')}>
                       <UserRound />
                       My profile
+                    </button>
+                  )}
+                  {!!org && (
+                    <button onClick={() => open('facility')}>
+                      <Hospital />
+                      Facility profile
                     </button>
                   )}
                   {!org && myQR}
@@ -1052,6 +1073,50 @@ export default function App({ user }: { user: User }) {
               </button>
             </>
           )}
+          {modal === 'facility' && !!org && (
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const details = Object.fromEntries(
+                  new FormData(e.currentTarget),
+                )
+                if (await request('facility-profile', { details }))
+                  Z('Facility profile saved')
+              }}
+            >
+              <div>
+                <h3>{d.name}</h3>
+                <small>
+                  {roles[org]} · @{user.username}
+                </small>
+              </div>
+              <small>
+                Optional details for the administrator. Use fictional
+                information only.
+              </small>
+              {Object.entries(facilityFields).map(([k, label]) => (
+                <label key={k}>
+                  {label}
+                  <input
+                    name={k}
+                    type={
+                      k === 'email' ? 'email' : k === 'phone' ? 'tel' : 'text'
+                    }
+                    maxLength={k === 'address' ? 180 : 90}
+                    autoComplete="off"
+                    defaultValue={
+                      d.facilityDetails?.[k as keyof typeof facilityFields] ??
+                      ''
+                    }
+                  />
+                </label>
+              ))}
+              <button className="primary" disabled={busy}>
+                Save facility profile
+              </button>
+            </form>
+          )}
           {modal === 'profile' && (
             <>
               <PhotoEditor portrait={portrait} />
@@ -1237,7 +1302,15 @@ export default function App({ user }: { user: User }) {
           )}
           {modal === 'report' && r && (
             <>
-              <h2 className="printHeading">Hema Nexus</h2>
+              <h2 className="printHeading">
+                <img
+                  src="/favicon.svg"
+                  alt=""
+                  width="34"
+                  style={{ verticalAlign: 'middle' }}
+                />{' '}
+                Hema Nexus
+              </h2>
               <span className="status">Simulated report</span>
               <h3>{r.name}</h3>
               <p>

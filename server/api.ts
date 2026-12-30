@@ -8,6 +8,8 @@ import {
 import { resultsCSV } from './export.ts'
 import { randomInt } from 'node:crypto'
 import {
+  facilityFields,
+  type FacilityDetails,
   seed,
   simulate,
   names,
@@ -274,6 +276,31 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
         report(tests, d.name, simulate(tests), 'HN-' + fresh(8), d.patientId)
         log(d, 0, 'Simulated report available')
       } else return fail('Check the profile or selected tests.')
+    } else if (a === 'facility-profile') {
+      if (
+        !b.details ||
+        typeof b.details !== 'object' ||
+        Array.isArray(b.details)
+      )
+        return fail('Check the facility details.')
+      const details: FacilityDetails = {}
+      for (const k of Object.keys(
+        facilityFields,
+      ) as (keyof FacilityDetails)[]) {
+        const value = b.details[k] ?? ''
+        if (
+          typeof value !== 'string' ||
+          value.length > (k === 'address' ? 180 : 90) ||
+          /[\x00-\x1f\x7f]/.test(value)
+        )
+          return fail('Check the facility details.')
+        if (value.trim()) details[k] = value.trim()
+      }
+      if (details.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email))
+        return fail('Check the email address.')
+      d.facilityDetails = details
+      log(d, org, 'Facility profile updated')
+      await audit(sql, uid, 'Facility profile updated')
     } else if (a === 'scan' || a === 'visit') {
       if (typeof b.token !== 'string' || !/^HN-[a-f0-9]{48}$/.test(b.token))
         return invalid()
@@ -414,6 +441,7 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
       : undefined
   return answer({
     name: d.name,
+    facilityDetails: org ? d.facilityDetails : undefined,
     patientId: d.patientId,
     anchor: d.anchor,
     token: org ? '' : d.token,

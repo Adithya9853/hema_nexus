@@ -1,0 +1,139 @@
+.tableBox .recordLink.facilityLink {
+  color: var(--primary);
+}
+.facilityRecord .recordHero dl {
+  grid-template-columns: 1fr 1.4fr 1fr 0.8fr;
+}
+.facilityRecord .recordHero h3 {
+  margin: 3px 0;
+}
+.facilityRecord .recordHero .orgDetails dl {
+  grid-template-columns: 1fr 1fr;
+  margin: 0 0 12px;
+  border: 0;
+  padding-top: 10px;
+}
+.facilityRecord .recordHero .orgDetails dd {
+  text-transform: none;
+}
+.orgDetails {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.orgDetails summary,
+.linkedPerson {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 660;
+  color: var(--primary);
+  list-style: none;
+}
+.orgDetails summary::-webkit-details-marker {
+  display: none;
+}
+.orgDetails[open] summary svg {
+  transform: rotate(180deg);
+}
+.orgTools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.orgTools .search {
+  flex: 1 1 230px;
+}
+.orgTools label.row {
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.orgTools select {
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 7px 10px;
+  background: var(--panel);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.orgTools input[type='checkbox'] {
+  accent-color: var(--primary);
+}
+.linkedPerson {
+  display: inline-flex;
+  font-size: 15px;
+  gap: 3px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.linkedPerson:hover {
+  text-decoration: underline;
+}
+.linkedPerson svg {
+  width: 15px;
+}
+.chosenPerson {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 10px 13px;
+  border: none;
+  margin-bottom: 12px;
+}
+.facilityRecord .recordCard .recordLine {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.facilityRecord .recordCard .recordLine .grow {
+  min-width: 130px;
+}
+@media (max-width: 680px) {
+  .facilityRecord .recordHero dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .facilityRecord .recordTabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+  }
+  .facilityRecord .recordTabs button {
+    padding: 10px 1px;
+    font-size: 12px;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .facilityRecord .recordTabs button[aria-pressed='true'] {
+    background: var(--soft);
+    border-radius: 10px 10px 0 0;
+  }
+  .facilityRecord .recordCard .soft {
+    padding: 0 9px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .orgTools select {
+    width: 100%;
+  }
+  .orgTools .search input {
+    font-size: 14px;
+  }
+  .orgTools {
+    gap: 8px;
+  }
+}
+.avatar .facilityAvatar {
+  display: block;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--primary);
+}
+.profile .popup {
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+}

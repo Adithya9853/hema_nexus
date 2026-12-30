@@ -1,14 +1,13 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState } from 'react'
+import { date, useAdminRecord } from './useAdminRecord'
 import {
   RefreshCw,
   X,
-  Download,
   FileText,
   UserRound,
   Hospital,
   Microscope,
   ChevronDown,
-  LoaderCircle,
 } from 'lucide-react'
 import {
   type Person,
@@ -31,27 +30,7 @@ type RecordData = {
   })[]
   reports: Report[]
 }
-const date = (value: number | string, time = true) =>
-  new Date(value).toLocaleString('en-GB', {
-    dateStyle: 'medium',
-    timeStyle: time ? 'short' : undefined,
-  })
 const source = (r: Report) => r.facility || roles[r.org]
-async function request(body: object, signal: AbortSignal) {
-  const res = await fetch('/api/admin', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
-  if (res.status === 401) location.reload()
-  if (!res.ok) {
-    const info = await res.json().catch(() => null)
-    throw Error(info?.error || 'Could not open this record. Try again.')
-  }
-  return res
-}
-
 export default function PatientRecord({
   patientId,
   close,
@@ -59,98 +38,10 @@ export default function PatientRecord({
   patientId: string
   close: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [info, update] = useState<RecordData>()
-  const [error, say] = useState('')
-  const [version, reload] = useState(0)
+  const { dialog, info, error, reload, downloading, downloadError, pdf } =
+    useAdminRecord<RecordData>('patient', patientId)
   const [tab, choose] = useState('Reports')
   const [test, filter] = useState('')
-  const [downloading, setDownload] = useState('')
-  const [downloadError, showError] = useState('')
-  const pending = useRef<AbortController | null>(null)
-  useEffect(() => {
-    const el = dialog.current!
-    el.showModal()
-    return () => {
-      pending.current?.abort()
-      el.close()
-    }
-  }, [])
-  useEffect(() => {
-    const controller = new AbortController()
-    say('')
-    update(undefined)
-    showError('')
-    request({ action: 'patient', patientId }, controller.signal)
-      .then((res) => res.json())
-      .then((value) => {
-        if (!controller.signal.aborted) update(value)
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) say(err.message)
-      })
-    return () => controller.abort()
-  }, [patientId, version])
-  async function download(reportId: string) {
-    if (pending.current) return
-    const task = new AbortController()
-    pending.current = task
-    showError('')
-    setDownload(reportId)
-    try {
-      const res = await request(
-        {
-          action: 'patient-pdf',
-          patientId,
-          reportId,
-          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        },
-        task.signal,
-      )
-      const blob = await res.blob()
-      if (blob.type !== 'application/pdf' || !blob.size)
-        throw Error('Could not prepare this PDF. Try again.')
-      if (task.signal.aborted) return
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'Hema-Nexus-' + patientId + '-' + reportId + '.pdf'
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
-    } catch (err) {
-      if (!task.signal.aborted)
-        showError(
-          err instanceof Error ? err.message : 'Download failed. Try again.',
-        )
-    } finally {
-      pending.current = null
-      setDownload('')
-    }
-  }
-  function pdf(id: string) {
-    const all = id === 'all'
-    return (
-      <button
-        className={all ? 'primary' : 'soft'}
-        disabled={!!downloading || !info?.reports.length}
-        onClick={() => download(id)}
-        aria-label={all ? 'Download all reports' : 'Download report ' + id}
-      >
-        {downloading === id ? (
-          <LoaderCircle className="recordSpin" />
-        ) : (
-          <Download />
-        )}
-        {downloading === id
-          ? 'Preparing…'
-          : all
-            ? 'Download all reports'
-            : 'PDF'}
-      </button>
-    )
-  }
   const reports = info?.reports ?? []
   const visits = info?.visits ?? []
   const person = info?.person

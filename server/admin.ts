@@ -1,6 +1,7 @@
 import { type Queryable } from './database.ts'
 import { answer, audit, fail, headers, type Account } from './auth.ts'
 
+import { facilityRecord } from './facility.ts'
 import { profile } from './profile.ts'
 import { render } from './pdf.ts'
 import type { Report } from '../app/model.ts'
@@ -99,6 +100,8 @@ async function patientRecord(sql: Queryable, owner: Account, b: any) {
 
 export async function manage(sql: Queryable, a: Account, b: any) {
   if (a.role !== 3) return fail('Owner access required.', 403)
+  if (b.action === 'facility' || b.action === 'facility-pdf')
+    return facilityRecord(sql, a, b)
   if (b.action === 'patient' || b.action === 'patient-pdf')
     return patientRecord(sql, a, b)
   if (b.action === 'manage') {
@@ -144,10 +147,11 @@ export async function manage(sql: Queryable, a: Account, b: any) {
     accounts: `SELECT a.account_id AS id,a.login,a.display_name AS name,a.role,a.status,a.patient_id,a.created_at AS registered,
  (SELECT count(*)::int FROM hn_sessions s WHERE s.account_id=a.account_id AND expires_at>now() AND seen_at>now()-interval '30 minutes') AS sessions
  FROM hn_accounts a WHERE a.role<>3`,
-    visits: `SELECT visit_id, patient_id, patient_name, CASE facility WHEN 1 THEN 'Hospital' ELSE 'Centre' END AS facility,status,opened_at FROM hn_visit_directory`,
-    reports: `SELECT r.report_id,r.patient_name,r.panel,r.source,r.recorded_at,coalesce(r.data->>'patientId',v.patient_id) AS patient_id
- FROM hn_reports r LEFT JOIN hn_visit_directory v ON r.workspace_id=v.workspace_id AND v.visit_id=r.report_id WHERE r.source IN ('self_test','facility')`,
-    results: `SELECT m.report_id,m.patient_name,m.measurement,m.result,m.unit,m.recorded_at,coalesce(r.data->>'patientId',v.patient_id) AS patient_id FROM hn_collected_results m JOIN hn_reports r USING(workspace_id,report_id) LEFT JOIN hn_visit_directory v ON r.workspace_id=v.workspace_id AND v.visit_id=r.report_id`,
+    visits: `SELECT v.visit_id, v.patient_id, v.patient_name, coalesce(a.display_name,CASE v.facility WHEN 1 THEN 'Hospital' ELSE 'Centre' END) AS facility,a.account_id AS facility_id, v.status,v.opened_at FROM hn_visit_directory v
+    JOIN hn_workspaces w ON w.id=v.workspace_id LEFT JOIN hn_accounts a ON w.session_key='account/'||a.account_id AND a.role=v.facility`,
+    reports: `SELECT r.report_id,r.patient_name,r.panel,r.source,r.recorded_at,coalesce(r.data->>'patientId',v.patient_id) AS patient_id,a.display_name AS facility,a.account_id AS facility_id
+ FROM hn_reports r JOIN hn_workspaces w ON w.id=r.workspace_id LEFT JOIN hn_accounts a ON w.session_key='account/'||a.account_id AND a.role=r.facility AND a.role IN (1,2) LEFT JOIN hn_visit_directory v ON r.workspace_id=v.workspace_id AND v.visit_id=r.report_id WHERE r.source IN ('self_test','facility')`,
+    results: `SELECT m.report_id,m.patient_name,m.measurement,m.result,m.unit,m.recorded_at,coalesce(r.data->>'patientId',v.patient_id) AS patient_id,a.display_name AS facility,a.account_id AS facility_id FROM hn_collected_results m JOIN hn_reports r USING(workspace_id,report_id) JOIN hn_workspaces w ON w.id=r.workspace_id LEFT JOIN hn_accounts a ON w.session_key='account/'||a.account_id AND a.role=r.facility AND a.role IN (1,2) LEFT JOIN hn_visit_directory v ON r.workspace_id=v.workspace_id AND v.visit_id=r.report_id`,
     activity: `SELECT a.id,coalesce(u.login,'System') AS actor,a.event,coalesce(t.login,a.subject) AS subject,a.at FROM hn_audit a LEFT JOIN hn_accounts u ON u.account_id=a.actor LEFT JOIN hn_accounts t ON t.account_id=a.subject`,
   }
   const order: Record<string, string> = {

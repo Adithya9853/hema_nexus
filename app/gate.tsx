@@ -20,6 +20,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react'
 import App from './page'
 import PatientRecord from './PatientRecord'
+import FacilityRecord from './FacilityRecord'
 import { type User } from './model'
 import './gate.css'
 const labels = ['Patient', 'Hospital', 'Diagnostic centre', 'Admin']
@@ -509,6 +510,14 @@ function Login({ enter }: { enter: (a: User) => void }) {
 }
 function Admin() {
   const [patientId, openPatient] = useState('')
+  const [facilityId, openFacility] = useState('')
+  const facilityKey = (row: Record<string, any>) =>
+    view === 'accounts' && [1, 2].includes(row.role) ? row.id : row.facility_id
+  const selectRow = (r: Record<string, any>) => {
+    if (linked(r)) openPatient(r.patient_id)
+    else if (facilityKey(r)) openFacility(facilityKey(r))
+  }
+
   const linked = (row: Record<string, any>) =>
     ['accounts', 'visits', 'results', 'reports'].includes(view) &&
     typeof row.patient_id === 'string' &&
@@ -546,7 +555,10 @@ function Admin() {
   const columns = [
     ...(keys.includes(nameColumn) ? [nameColumn] : []),
     ...keys.filter(
-      (k) => k !== nameColumn && (view !== 'accounts' || k !== 'id'),
+      (k) =>
+        k !== 'facility_id' &&
+        k !== nameColumn &&
+        (view !== 'accounts' || k !== 'id'),
     ),
   ]
   async function manage(target: string, command: string, name: string) {
@@ -585,6 +597,14 @@ function Admin() {
             Sign out
           </button>
         </div>
+        {facilityId && (
+          <FacilityRecord
+            key={facilityId}
+            facilityId={facilityId}
+            openPatient={openPatient}
+            close={() => openFacility('')}
+          />
+        )}
         {patientId && (
           <PatientRecord
             key={patientId}
@@ -661,16 +681,35 @@ function Admin() {
                   {data.rows.map((r, i) => (
                     <tr
                       key={i}
-                      className={linked(r) ? 'patientRow' : undefined}
+                      className={
+                        linked(r) || facilityKey(r) ? 'patientRow' : undefined
+                      }
                       onClick={
-                        linked(r) ? () => openPatient(r.patient_id) : undefined
+                        linked(r) || facilityKey(r)
+                          ? () => selectRow(r)
+                          : undefined
                       }
                     >
                       {columns.map((k) => {
                         const v = r[k]
                         return (
                           <td key={k}>
-                            {k === nameColumn && linked(r) ? (
+                            {facilityKey(r) &&
+                            k ===
+                              (view === 'accounts' ? 'name' : 'facility') ? (
+                              <button
+                                className="recordLink facilityLink"
+                                aria-label={'Open facility record for ' + v}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openFacility(facilityKey(r))
+                                }}
+                              >
+                                {r.role === 2 ? <Microscope /> : <Hospital />}
+                                {v}
+                                <ChevronRight />
+                              </button>
+                            ) : k === nameColumn && linked(r) ? (
                               <button
                                 className="recordLink"
                                 aria-label={

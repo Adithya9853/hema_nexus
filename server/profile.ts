@@ -9,18 +9,18 @@ export async function profile(sql: Queryable, uid: string) {
       [uid],
     )
   ).rows[0]
-  return row
-    ? {
-        patientId: row.patient_id,
-        name: row.display_name,
-        dob: row.dob,
-        sex: row.sex,
-        photo: row.portrait
-          ? 'data:image/jpeg;base64,' +
-            Buffer.from(row.portrait).toString('base64')
-          : null,
-      }
-    : undefined
+  return row ? portraitProfile(row) : undefined
+}
+export function portraitProfile(row: Record<string, any>) {
+  return {
+    patientId: row.patient_id,
+    name: row.display_name,
+    dob: row.dob,
+    sex: row.sex,
+    photo: row.portrait
+      ? 'data:image/jpeg;base64,' + Buffer.from(row.portrait).toString('base64')
+      : null,
+  }
 }
 export async function photo(sql: Queryable, a: Account, b: any) {
   if (a.role !== 0) return fail('Patient account required.', 403)

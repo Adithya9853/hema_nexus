@@ -1,10 +1,11 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
+import { brandPng } from './brand.ts'
+import { PDFDocument, StandardFonts, rgb, type PDFImage } from 'pdf-lib'
 import { type Person, type Report, names, units, roles } from '../app/model.ts'
 
 export async function render(
   input: Report | Report[],
   tz: string,
-  patient?: Person,
+  profile?: Person | Map<string, Person>,
 ) {
   const doc = await PDFDocument.create()
   const reports = Array.isArray(input) ? input : [input]
@@ -16,19 +17,27 @@ export async function render(
     pale = rgb(0.938, 0.964, 1),
     white = rgb(1, 1, 1)
   const allowed = new Set(normal.getCharacterSet())
-  // pdf-lib reads from byte zero of the backing ArrayBuffer. Copy out of the Node buffer pool.
-  const photo = patient?.photo
-    ? await doc.embedJpg(
-        Uint8Array.from(Buffer.from(patient.photo.split(',')[1], 'base64')),
-      )
-    : undefined
+  const logo = await doc.embedPng(brandPng)
+  const portraits = new Map<string, PDFImage>()
   doc.setTitle(
     'Hema Nexus | Simulated reports | ' +
       (reports.length === 1
         ? reports[0].id
-        : (patient?.patientId ?? 'History')),
+        : profile instanceof Map
+          ? 'Facility history'
+          : (profile?.patientId ?? 'History')),
   )
   for (const [index, r] of reports.entries()) {
+    const patient =
+      profile instanceof Map ? profile.get(r.patientId ?? '') : profile
+    let photo = patient && portraits.get(patient.patientId)
+    if (!photo && patient?.photo) {
+      // Use an independent ArrayBuffer so pdf-lib sees the correct JPEG offset.
+      photo = await doc.embedJpg(
+        Uint8Array.from(Buffer.from(patient.photo.split(',')[1], 'base64')),
+      )
+      portraits.set(patient.patientId, photo)
+    }
     const page = doc.addPage([595, 842])
     function text(
       s: string,
@@ -79,9 +88,7 @@ export async function render(
       time = new Date(r.at).toISOString()
     }
     rect(0, 834, 595, 8)
-    page.drawCircle({ x: 51, y: 790, size: 19, color: blue })
-    rect(48, 779, 6, 22, white)
-    rect(40, 787, 22, 6, white)
+    page.drawImage(logo, { x: 30, y: 771, width: 49, height: 38.24 })
     text('Hema', 80, 785, 24, true)
     text('Nexus', 149, 785, 24, true, blue)
     text('LABORATORY  /  PATIENT REPORT', 81, 767, 9, true, gray)

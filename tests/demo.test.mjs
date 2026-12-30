@@ -359,3 +359,108 @@ test('Owner patient view and all-report PDF isolate same-name patients and inclu
   assert.ok(events.some((e) => e.event === 'Viewed patient record'))
   assert.ok(events.some((e) => e.event === 'Downloaded all reports (2)'))
 })
+
+test('Facility records are owner-only and scoped per account, with linked patients and distinct walk-ins', async () => {
+  const admin = await enroll(3, 'orgowner'),
+    p = await enroll(0, 'patientorg')
+  owner = admin.id
+  await admin.login()
+  await p.login()
+  const m = admin.app
+  const { token, patientId } = await p.app.call(0)
+  await p.app.call(0, 'test', { tests: [0] })
+  await p.app.call(0, 'facility-profile', { details: {} }, 400)
+  const blocked = await enroll(1, 'unapproved')
+  const empty = await m.send('admin', {
+    action: 'facility',
+    facilityId: blocked.id,
+  })
+  assert.equal(empty.facility.status, 'pending')
+  assert.equal(empty.visits.length, 0)
+  await m.send('admin', { action: 'facility', facilityId: p.id }, 404)
+  let previous = ''
+  for (const [org, login] of [
+    [1, 'facilityone'],
+    [1, 'facilitytwo'],
+    [2, 'labthree'],
+  ]) {
+    const f = await enroll(org, login)
+    const view = { action: 'facility', facilityId: f.id },
+      pdf = { ...view, action: 'facility-pdf', reportId: 'all' }
+    await m.send('admin', {
+      action: 'manage',
+      target: f.id,
+      command: 'approve',
+    })
+    await f.login()
+    await f.app.call(org)
+    for (const req of [view, pdf]) {
+      await client().send('admin', req, 401)
+      await f.app.send('admin', req, 403)
+      await p.app.send('admin', req, 403)
+    }
+    await m.send('admin', pdf, 404)
+    await f.app.call(
+      org,
+      'facility-profile',
+      { details: { email: 'wrong' } },
+      400,
+    )
+    await f.app.call(org, 'facility-profile', {
+      details: {
+        contact: 'Test',
+        email: 'lab@example.test',
+        address: 'Example city',
+        role: 'admin',
+      },
+    })
+    const { pin } = await p.app.call(0, 'pin')
+    await f.app.call(org, 'scan', { pin, token })
+    const id = (await f.app.call(org, 'visit', { token, consent: true }))
+      .visits[0].id
+    await f.app.call(org, 'order', { id, tests: [2, 3] })
+    await f.app.call(org, 'run', { id })
+    const review = await m.send('admin', view)
+    assert.equal(review.facility.role, org)
+    assert.equal(review.facility.details.contact, 'Test')
+    assert.ok(!('role' in review.facility.details))
+    assert.equal(review.visits[0].patient_id, patientId)
+    assert.equal(review.reports.length, 0)
+    assert.ok(!('values' in review.visits[0]))
+    await f.app.call(org, 'publish', { id })
+    await p.app.call(0)
+    const walk = (
+      await f.app.call(org, 'register', { name: 'Test patientorg' })
+    ).visits[0].id
+    await f.app.call(org, 'order', { id: walk, tests: [1] })
+    await f.app.call(org, 'run', { id: walk })
+    await f.app.call(org, 'publish', { id: walk })
+    const detail = await m.send('admin', view)
+    assert.equal(detail.visits.length, 2)
+    assert.equal(detail.visits[0].patient_id, null)
+    assert.deepEqual(
+      detail.reports.map((r) => r.id),
+      [walk, id],
+    )
+    assert.ok(!JSON.stringify(detail).includes(token))
+    if (previous) await m.send('admin', { ...pdf, reportId: previous }, 404)
+    previous = id
+    for (const reportId of [walk, id, 'all']) {
+      const res = await m.send('admin', { ...pdf, reportId })
+      const bytes = await res.arrayBuffer()
+      const doc = await PDFDocument.load(bytes)
+      assert.equal(doc.getPageCount(), reportId === 'all' ? 2 : 1)
+      assert.match(res.headers.get('cache-control'), /no-store/)
+      if (process.env.FACILITY_PDF && reportId === 'all')
+        await writeFile(process.env.FACILITY_PDF, new Uint8Array(bytes))
+    }
+    for (const v of ['visits', 'reports', 'results']) {
+      const { rows } = await m.send('admin', {
+        action: 'list',
+        view: v,
+        search: login,
+      })
+      assert.ok(rows.length && rows.every((r) => r.facility_id === f.id))
+    }
+  }
+})
