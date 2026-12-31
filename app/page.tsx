@@ -1238,7 +1238,7 @@ export default function App({ user }: { user: User }) {
                     <div role="status">
                       <strong className="sharePin">{d.pin}</strong>
                       <small>
-                        Single use · {Math.floor(remaining / 60)}:
+                        4 digits · Single use · {Math.floor(remaining / 60)}:
                         {String(remaining % 60).padStart(2, '0')} left
                       </small>
                     </div>
@@ -1426,12 +1426,13 @@ export default function App({ user }: { user: User }) {
               onSubmit={async (e) => {
                 e.preventDefault()
                 const result = await request('scan', { token, pin: accessPin })
+                setPin('')
                 if (result?.match) open('confirm')
               }}
             >
               <p>
-                Ask the patient to create a sharing PIN on their patient card.
-                Only proceed with permission to review their history.
+                Ask the patient to create a 4-digit sharing PIN on their patient
+                card. Only proceed with permission to review their history.
               </p>
               <label>
                 Sharing PIN
@@ -1442,14 +1443,15 @@ export default function App({ user }: { user: User }) {
                   required
                   value={accessPin}
                   onChange={(e) =>
-                    setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 8))
+                    setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))
                   }
-                  placeholder="8 digits"
+                  placeholder="4 digits"
+                  maxLength={4}
                 />
               </label>
               <button
                 className="primary"
-                disabled={busy || accessPin.length !== 8}
+                disabled={busy || accessPin.length !== 4}
               >
                 Review history
               </button>

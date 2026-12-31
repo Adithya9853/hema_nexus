@@ -49,6 +49,7 @@ const conflict = () =>
   fail('Updated on another screen. Refresh and try again.', 409)
 const invalid = () =>
   fail('Check the patient code and request a fresh sharing PIN.', 422)
+const pinBucket = (id: string) => 'sharing-pin:' + id
 const keyFor = (id: string) => 'account/' + id
 const mint = () => 'HN-' + fresh(24)
 const init = (account: Account): Workspace => ({
@@ -110,7 +111,7 @@ export async function handle(
         return fail('Invalid request.')
     }
     const owner = context.owner ?? ownerAccount
-    // Only authentication and pre-scan throttles commit on failed validation.
+    // Only authentication and scan throttles commit on failed validation.
     // All multi-record operations roll back on conflict.
     let denied: Response | undefined
     const response = await db.transaction(async (sql) => {
@@ -257,9 +258,12 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
       if (a === 'rotate' || a === 'revoke' || a === 'pin') {
         d.pinHash = undefined
         d.pinUntil = 0
+        await sql.query('DELETE FROM hn_limits WHERE bucket=$1', [
+          hash(pinBucket(uid)),
+        ])
         await sql.query('DELETE FROM hn_grants WHERE patient=$1', [uid])
         if (a === 'pin' && d.token) {
-          pin = String(randomInt(10000000, 100000000))
+          pin = String(randomInt(10000)).padStart(4, '0')
           d.pinHash = hash(d.token + pin)
           d.pinUntil = now + 300000
           log(d, 0, 'QR sharing PIN issued')
@@ -358,9 +362,11 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
       if (a === 'scan') {
         if (
           typeof b.pin !== 'string' ||
-          !/^\d{8}$/.test(b.pin) ||
+          !/^\d{4}$/.test(b.pin) ||
           !patient.pinUntil ||
-          patient.pinUntil < now ||
+          patient.pinUntil <= now ||
+          // One attempt budget per PIN across facilities and both card formats.
+          !(await throttle(sql, pinBucket(pid), 3, 300)) ||
           patient.pinHash !== hash(patient.token + b.pin)
         )
           return invalid()

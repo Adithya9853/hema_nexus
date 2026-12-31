@@ -134,6 +134,7 @@ test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, P
     await a.call(org)
     await a.call(org, 'scan', { token }, 422)
     const { pin } = await u.call(0, 'pin')
+    assert.match(pin, /^\d{4}$/)
     const match = await a.call(org, 'scan', { token, pin })
     assert.equal(match.match, 'Fictional Patient')
     assert.equal(match.shared.length, org)
@@ -168,7 +169,7 @@ test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, P
   await m.send('admin', { action: 'manage', command: 'block', target: h.id })
   await f.call(1, 'load', {}, 401)
   await u.call(0, 'revoke')
-  await lab.app.call(2, 'scan', { token: one.patientId, pin: '12345678' }, 422)
+  await lab.app.call(2, 'scan', { token: one.patientId, pin: '1234' }, 422)
   assert.notEqual((await u.call(0, 'rotate')).token, token)
   await u.send('auth', { action: 'logout' })
   await u.call(0, 'load', {}, 401)
@@ -467,4 +468,36 @@ test('Facility records are owner-only and scoped per account, with linked patien
       assert.ok(rows.length && rows.every((r) => r.facility_id === f.id))
     }
   }
+})
+
+test('Four-digit sharing PIN has three attempts across facilities, QR and barcode', async () => {
+  const p = await enroll(0, 'pinpatient')
+  const h = await enroll(1, 'pinhospital')
+  const l = await enroll(2, 'pincentre')
+  for (const f of [h, l]) {
+    await sql.query(
+      "UPDATE hn_accounts SET status='active' WHERE account_id=$1",
+      [f.id],
+    )
+    await f.login()
+    await f.app.call(f.form.role)
+  }
+  await p.login()
+  const { token, patientId } = await p.app.call(0)
+  const { pin } = await p.app.call(0, 'pin')
+  assert.match(pin, /^\d{4}$/)
+  const wrong = pin === '0000' ? '0001' : '0000'
+  await h.app.call(1, 'scan', { token, pin: wrong }, 422)
+  await l.app.call(2, 'scan', { token: patientId, pin: wrong }, 422)
+  await h.app.call(1, 'scan', { token: patientId, pin: wrong }, 422)
+  await l.app.call(2, 'scan', { token, pin }, 422)
+  const next = await p.app.call(0, 'pin')
+  for (const invalid of ['123', '12345678', '123a', 1234])
+    await l.app.call(2, 'scan', { token, pin: invalid }, 422)
+  const result = await l.app.call(2, 'scan', {
+    token: patientId,
+    pin: next.pin,
+  })
+  assert.equal(result.matchId, patientId)
+  await h.app.call(1, 'scan', { token, pin: next.pin }, 422)
 })
