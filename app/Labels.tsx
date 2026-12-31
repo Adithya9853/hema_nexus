@@ -33,7 +33,7 @@ export function Stripes({ id }: { id: string }) {
   )
 }
 async function download(p: PatientLabel, many: boolean) {
-  const { PDFDocument, StandardFonts } = await import('pdf-lib')
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const doc = await PDFDocument.create()
   const mm = 72 / 25.4,
     w = 76 * mm,
@@ -51,6 +51,8 @@ async function download(p: PatientLabel, many: boolean) {
         y: dy,
         width: w,
         height: h,
+        color: rgb(1, 1, 1),
+        borderColor: rgb(0.4, 0.45, 0.51),
         borderWidth: 0.35,
         borderOpacity: 0.45,
       })
