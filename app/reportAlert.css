@@ -1,0 +1,152 @@
+.reportArrival {
+  position: fixed;
+  z-index: 12;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: 26px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 7px;
+  border-radius: 24px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--line));
+  box-shadow:
+    0 10px 38px #03215426,
+    0 3px 10px #05275812;
+  animation: arrivalIn 0.4s cubic-bezier(0.2, 0.85, 0.25, 1.16) both;
+}
+.reportArrival .arrivalOpen {
+  gap: 0;
+  text-align: left;
+  border-radius: 18px;
+  color: var(--ink);
+}
+.arrivalBell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 47px;
+  height: 47px;
+  border-radius: 17px;
+  color: white;
+  background: linear-gradient(145deg, #287cfa, #114ec9);
+}
+.arrivalBell svg {
+  transform-origin: 50% 12%;
+  animation: arrivalRing 0.55s 0.24s 2;
+}
+.arrivalBell b {
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  padding: 0 4px;
+  min-width: 21px;
+  line-height: 17px;
+  text-align: center;
+  border-radius: 20px;
+  background: #d9274a;
+  color: #fff;
+  border: 2px solid var(--panel);
+  font-size: 11px;
+}
+.arrivalCopy {
+  display: grid;
+  max-width: 170px;
+  margin: 0 6px 0 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  transition:
+    max-width 0.3s,
+    opacity 0.22s,
+    margin 0.3s;
+}
+.arrivalCopy strong {
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+.arrivalCopy > span {
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 640;
+}
+.reportArrival .arrivalClose {
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  color: var(--sub);
+}
+.reportArrival .arrivalClose:hover {
+  background: var(--soft);
+}
+.reportArrival.folded:not(:hover, :focus-within) .arrivalCopy {
+  max-width: 0;
+  margin: 0;
+  opacity: 0;
+}
+.reportArrival.folded:not(:hover, :focus-within) .arrivalClose {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+.reportArrival.folded:not(:hover, :focus-within) {
+  gap: 0;
+}
+@keyframes arrivalIn {
+  from {
+    transform: translateY(12px) scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes arrivalRing {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: rotate(15deg);
+  }
+  70% {
+    transform: rotate(-15deg);
+  }
+}
+@media (max-width: 820px) {
+  .reportArrival {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+    right: 15px;
+  }
+}
+/* Modal dialogs sit in the browser top layer. Keep their alert accessible
+   inside the dialog and clear of the patient card and confirmation buttons. */
+dialog .reportArrival {
+  position: sticky;
+  top: 8px;
+  bottom: auto;
+  right: auto;
+  align-self: flex-end;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+@media (max-width: 380px) {
+  .arrivalCopy strong {
+    font-size: 12px;
+  }
+  .arrivalCopy {
+    margin-left: 10px;
+  }
+  .arrivalBell {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media print {
+  .reportArrival {
+    display: none !important;
+  }
+}

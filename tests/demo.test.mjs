@@ -20,12 +20,13 @@ function client() {
     revision
   const ip = randomBytes(6).toString('hex')
   return {
-    async send(path, body, status = 200, otherOrigin = origin) {
+    async send(path, body, status = 200, otherOrigin = origin, extra = {}) {
       const response = await handle(
         new Request(origin + '/api/' + path, {
           method: body ? 'POST' : 'GET',
           headers: {
             cookie,
+            ...extra,
             origin: otherOrigin,
             'content-type': 'application/json',
           },
@@ -36,7 +37,7 @@ function client() {
       )
       if (response.headers.has('set-cookie'))
         cookie = response.headers.get('set-cookie').split(';')[0]
-      if (response.headers.get('content-type').includes('application/json')) {
+      if (response.headers.get('content-type')?.includes('application/json')) {
         const result = await response.json()
         assert.equal(
           response.status,
@@ -48,6 +49,11 @@ function client() {
       }
       assert.equal(response.status, status)
       return response
+    },
+    updates(id, status = 200) {
+      return this.send('workspace?revision=' + revision, null, status, origin, {
+        'x-hn-account': id,
+      })
     },
     call(org, action = 'load', args = {}, status = 200) {
       return this.send('workspace', { action, org, revision, ...args }, status)
@@ -149,8 +155,18 @@ test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, P
       tests: Array.from({ length: 12 }, (_, i) => i).filter((i) => i !== 6),
     })
     await a.call(org, 'run', { id })
+    const before = await u.updates(p.id)
+    assert.ok(!before.reports.some((r) => r.id === id))
+    const idle = await u.updates(p.id, 204)
+    assert.equal(idle.headers.get('cache-control'), 'private, no-store')
+    await a.updates(facility.id, 403)
+    await other.app.updates(p.id, 403)
     await a.call(org, 'publish', { id })
-    const after = await u.call(0)
+    const after = await u.updates(p.id)
+    assert.equal(after.reports.filter((r) => r.id === id).length, 1)
+    assert.ok(after.logs.some((l) => l.title.startsWith('New report from ')))
+    await u.updates(p.id, 204)
+    assert.equal((await other.app.call(0)).reports.length, 0)
     assert.equal(after.token, one.token)
     assert.equal(after.reports[0].sex, 'Female')
     assert.equal(after.reports[0].id, id)
@@ -500,4 +516,22 @@ test('Four-digit sharing PIN has three attempts across facilities, QR and barcod
   })
   assert.equal(result.matchId, patientId)
   await h.app.call(1, 'scan', { token, pin: next.pin }, 422)
+})
+
+test('Background report checks require the same active patient and do not prolong idle sessions', async () => {
+  const p = await enroll(0, 'patientupdates')
+  await client().updates(p.id, 401)
+  await p.login()
+  await p.app.call(0)
+  await p.app.send('workspace?revision=0', null, 403)
+  await sql.query(
+    "UPDATE hn_sessions SET seen_at=now()-interval '26 minutes' WHERE account_id=$1",
+    [p.id],
+  )
+  await p.app.updates(p.id, 204)
+  await sql.query(
+    "UPDATE hn_sessions SET seen_at=seen_at-interval '5 minutes' WHERE account_id=$1",
+    [p.id],
+  )
+  await p.app.updates(p.id, 401)
 })

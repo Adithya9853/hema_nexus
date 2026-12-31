@@ -58,6 +58,7 @@ import { ageAt } from './reference'
 import { ReportSheet, Results, Reading } from './ReportSheet'
 import { activeTests } from './model'
 import Scanner from './scanner'
+import { ReportAlert, useArrivals, usePatientUpdates } from './ReportAlert'
 const navigation = [
   [
     ['Overview', LayoutGrid],
@@ -358,7 +359,35 @@ export default function App({ user }: { user: User }) {
     G('All')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
+  const { pending, dismiss } = useArrivals(
+    !org && ready ? d.reports : undefined,
+  )
+  usePatientUpdates(
+    user.id,
+    !org && ready && !busy,
+    d.revision,
+    serial,
+    (data) => {
+      if (data.person) setPerson(data.person)
+      if (data.serverTime) setClockOffset(data.serverTime - Date.now())
+      D((prev) =>
+        data.revision > prev.revision
+          ? {
+              ...data,
+              // A passive refresh cannot reissue a PIN or erase one still in use.
+              pin:
+                data.pinUntil &&
+                data.pinUntil === prev.pinUntil &&
+                data.token === prev.token
+                  ? prev.pin
+                  : undefined,
+            }
+          : prev,
+      )
+    },
+  )
   const showReport = (r: Report) => {
+    dismiss(r.id)
     F(r.id)
     open('report')
   }
@@ -432,7 +461,11 @@ export default function App({ user }: { user: User }) {
       if (e.key === 'Escape') P(false)
     }
     const sync = () => {
-      if (!document.hidden && !document.querySelector('dialog[open]'))
+      if (
+        orgRef.current &&
+        !document.hidden &&
+        !document.querySelector('dialog[open]')
+      )
         request('load', {}, orgRef.current)
     }
     document.addEventListener('mousedown', close)
@@ -673,6 +706,15 @@ export default function App({ user }: { user: User }) {
     }, 600000)
     return () => clearTimeout(t)
   }, [modal])
+  const arrival = pending.length > 0 && (
+    <ReportAlert
+      key={pending[0].id}
+      count={pending.length}
+      disabled={busy || modal === 'running'}
+      onOpen={() => showReport(pending[0])}
+      onDismiss={() => dismiss(pending[0].id)}
+    />
+  )
   const logs = d.logs.filter((x) =>
     modal === 'access' ? /QR|Barcode/.test(x.title) : true,
   )
@@ -1027,14 +1069,16 @@ export default function App({ user }: { user: User }) {
           </>
         )}
       </main>
+      {!modal && arrival}
       {modal && (
         <Modal
-          key={modal}
+          key={modal === 'report' ? rid : modal}
           title={modal === 'metric' ? names[idx] : labels[modal]}
           close={() => {
             if (modal !== 'running' && !busy) open('')
           }}
         >
+          {arrival}
           {err && (
             <div className="warning" role="alert">
               {err}

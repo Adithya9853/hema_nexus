@@ -85,8 +85,10 @@ export async function handle(
     )
       return fail('Open Hema Nexus directly.', 403)
     const post = req.method === 'POST'
+    const updates = req.method === 'GET' && url.pathname === '/api/workspace'
     if (
       !post &&
+      !updates &&
       !(
         req.method === 'GET' &&
         ['/api/report', '/api/results.csv'].includes(url.pathname)
@@ -123,9 +125,28 @@ export async function handle(
         }
         return res
       }
-      const account = await session(sql, req)
+      const account = await session(sql, req, !updates)
       if (!account || (account.role === 3 && owner !== account.account_id))
         return fail('Sign in again to continue.', 401)
+      if (updates) {
+        // Never extend the idle timeout. A switched browser session must not
+        // send the next patient's records to the previously open dashboard.
+        if (
+          account.role !== 0 ||
+          req.headers.get('x-hn-account') !== account.account_id
+        )
+          return fail('Patient session changed.', 403)
+        const current = (
+          await sql.query(
+            'SELECT revision FROM hn_workspaces WHERE session_key=$1',
+            [keyFor(account.account_id)],
+          )
+        ).rows[0]
+        if (!current) return conflict()
+        if (String(current.revision) === url.searchParams.get('revision'))
+          return new Response(null, { status: 204, headers })
+        return workspace(sql, account, url, { action: 'load' })
+      }
       if (url.pathname === '/api/admin') return manage(sql, account, b)
       if (url.pathname === '/api/photo') return photo(sql, account, b)
       if (account.role === 3 || (post && b.org !== account.role))
