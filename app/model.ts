@@ -13,6 +13,8 @@ export const names = [
   'Creatinine',
   'Urea',
 ]
+// Keep stored test IDs stable for previously published reports.
+export const activeTests = names.map((_, i) => i).filter((i) => i !== 6)
 export const units = [
   'bpm',
   'mmHg',
@@ -42,6 +44,9 @@ export const defaults = [
   '28',
 ]
 export type Report = {
+  age?: number
+  sex?: string | null
+  opened?: number
   patientId?: string
   facility?: string
   id: string
@@ -53,6 +58,8 @@ export type Report = {
   demo: true
 }
 export type Visit = {
+  age?: number
+  sex?: string | null
   id: string
   patientId?: string
   who: string
@@ -98,6 +105,7 @@ export type Data = {
   match?: string
   patientId?: string
   matchId?: string
+  matchDetails?: { age?: number; sex?: string | null }
 }
 export const day = 86400000
 export function seed(now: number): Data {
@@ -123,8 +131,8 @@ export function seed(now: number): Data {
         ...base,
         id: 'HN-3809',
         at: now - 2 * day,
-        name: 'Lipid profile',
-        values: { 5: '162', 6: '135' },
+        name: 'Total cholesterol test',
+        values: { 5: '162' },
       },
       {
         ...base,
@@ -143,7 +151,25 @@ export function seed(now: number): Data {
     ],
   }
 }
-export function simulate(tests: number[]): Record<number, string> {
+export function simulate(
+  tests: number[],
+  mixed = false,
+): Record<number, string> {
+  const examples = [
+    '54',
+    '132/86',
+    '93',
+    '110',
+    '11',
+    '218',
+    '',
+    '2.7',
+    '7.2',
+    '38.1',
+    '1.5',
+    '12',
+  ]
+  if (mixed) return Object.fromEntries(tests.map((i) => [i, examples[i]]))
   return Object.fromEntries(
     tests.map((i) => [
       i,

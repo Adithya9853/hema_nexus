@@ -1,3 +1,4 @@
+import { Reading } from './ReportSheet'
 import { useState } from 'react'
 import {
   Hospital,
@@ -140,6 +141,7 @@ export default function FacilityRecord({
           <span>{names[+i]}</span>
           <b>
             {v} {units[+i]}
+            <Reading i={+i} value={v} context={r} />
           </b>
         </div>
       ))

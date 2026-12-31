@@ -1,3 +1,6 @@
+import { Labels } from './Labels'
+import { ageAt } from './reference'
+import { Reading } from './ReportSheet'
 import { useState } from 'react'
 import { date, useAdminRecord } from './useAdminRecord'
 import {
@@ -140,6 +143,12 @@ export default function PatientRecord({
                 </div>
               ))}
             </dl>
+            <Labels
+              patientId={person.patientId}
+              name={person.name}
+              age={ageAt(person.dob, Date.now())}
+              sex={person.sex}
+            />
           </section>
           <div className="recordTabs" aria-label="Patient history">
             {tabs.map(([key, n]) => (
@@ -229,6 +238,7 @@ export default function PatientRecord({
                           <span>{names[+i]}</span>
                           <b>
                             {v} {units[+i]}
+                            <Reading i={+i} value={v} context={r} />
                           </b>
                         </div>
                       ))}
@@ -272,6 +282,7 @@ export default function PatientRecord({
                           <span>{names[+i]}</span>
                           <b>
                             {v} {units[+i]}
+                            <Reading i={+i} value={v} context={r} />
                           </b>
                         </div>
                       ))}

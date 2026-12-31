@@ -118,6 +118,7 @@ test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, P
       Array.isArray((await m.send('admin', { action: 'list', view })).rows),
     )
   for (const facility of [h, lab]) {
+    const token = facility === lab ? one.patientId : one.token
     const a = facility.app,
       org = facility.form.role
     await m.send('admin', {
@@ -141,14 +142,16 @@ test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, P
     const id = (await a.call(org, 'visit', { token, consent: true })).visits[0]
       .id
     await a.call(org, 'visit', { token, consent: true }, 422)
+    await a.call(org, 'order', { id, tests: [6] }, 400)
     await a.call(org, 'order', {
       id,
-      tests: Array.from({ length: 12 }, (_, i) => i),
+      tests: Array.from({ length: 12 }, (_, i) => i).filter((i) => i !== 6),
     })
     await a.call(org, 'run', { id })
     await a.call(org, 'publish', { id })
     const after = await u.call(0)
-    assert.equal(after.token, token)
+    assert.equal(after.token, one.token)
+    assert.equal(after.reports[0].sex, 'Female')
     assert.equal(after.reports[0].id, id)
     const path = 'report?workspace=0&id=' + id
     await other.app.call(0)
@@ -165,6 +168,7 @@ test('Roles, owner enrollment, staff approval, consent, repeat QR, publishing, P
   await m.send('admin', { action: 'manage', command: 'block', target: h.id })
   await f.call(1, 'load', {}, 401)
   await u.call(0, 'revoke')
+  await lab.app.call(2, 'scan', { token: one.patientId, pin: '12345678' }, 422)
   assert.notEqual((await u.call(0, 'rotate')).token, token)
   await u.send('auth', { action: 'logout' })
   await u.call(0, 'load', {}, 401)

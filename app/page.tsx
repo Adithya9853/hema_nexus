@@ -52,6 +52,11 @@ import {
   day,
 } from './model'
 import { Snapshot, Trends, history, date, clock, Icon } from './charts'
+import { Labels } from './Labels'
+import { isPatientCode } from './barcode'
+import { ageAt } from './reference'
+import { ReportSheet, Results, Reading } from './ReportSheet'
+import { activeTests } from './model'
 import Scanner from './scanner'
 const navigation = [
   [
@@ -157,21 +162,6 @@ function Modal({
     </dialog>
   )
 }
-function Values({ values }: { values: Record<number, string> }) {
-  return (
-    <div>
-      {Object.entries(values).map(([key, v]) => (
-        <div className="line row" key={key}>
-          <Icon i={+key} />
-          {names[+key]}
-          <b className="push">
-            {v} <small>{units[+key]}</small>
-          </b>
-        </div>
-      ))}
-    </div>
-  )
-}
 function PDFLinks({ report, org }: { report: Report; org: number }) {
   const params = new URLSearchParams({
     id: report.id,
@@ -238,17 +228,18 @@ function ReportList({
 }
 
 const labels: Record<string, string> = {
+  device: 'Hema Nexus device',
   profile: 'My profile',
   facility: 'Facility profile',
   pin: 'Confirm sharing PIN',
   access: 'Access history',
   notice: 'Notifications',
   test: 'Start a test',
-  scan: 'Scan patient QR',
+  scan: 'Scan QR or barcode',
   confirm: 'Confirm patient',
   visit: 'Visit details',
   register: 'Register walk-in',
-  qr: 'My QR code',
+  qr: 'Patient card',
   report: 'Test report',
   order: 'Select tests',
   info: 'About this demo',
@@ -258,6 +249,7 @@ const labels: Record<string, string> = {
   running: 'Test in progress',
 }
 export default function App({ user }: { user: User }) {
+  const [mixed, setMixed] = useState(false)
   const [person, setPerson] = useState<Person>()
   const [dob, setDob] = useState(''),
     [sex, setSex] = useState(''),
@@ -346,7 +338,10 @@ export default function App({ user }: { user: User }) {
     M(m)
     E('')
     Z('')
-    if (m === 'test' || m === 'order') K([])
+    if (m === 'test' || m === 'order') {
+      K([])
+      setMixed(false)
+    }
     if (m === 'profile') {
       L(d.name)
       setDob(person?.dob ?? '')
@@ -507,6 +502,10 @@ export default function App({ user }: { user: User }) {
   }
   function scan(input: string) {
     const card = input.trim().split('#card=').at(-1) ?? ''
+    if (isPatientCode(card.toUpperCase())) {
+      handleCard(card.toUpperCase())
+      return
+    }
     if (!/^HN-[a-f0-9]{48}$/.test(card)) {
       E('Use a current Hema Nexus patient card.')
       return
@@ -529,7 +528,7 @@ export default function App({ user }: { user: User }) {
   async function run() {
     open('running')
     const [data] = await Promise.all([
-      request('test', { tests: picked }),
+      request('test', { tests: picked, mixed }),
       new Promise((r) => setTimeout(r, 1400)),
     ])
     if (data) showReport(data.reports[0])
@@ -548,7 +547,7 @@ export default function App({ user }: { user: User }) {
       }}
     >
       <QrCode />
-      Show QR code
+      QR & barcode
     </button>
   )
   const start = (
@@ -561,7 +560,7 @@ export default function App({ user }: { user: User }) {
     <div className="row actions">
       <button className="primary" onClick={() => open('scan')}>
         <ScanLine />
-        Scan patient QR
+        Scan QR or barcode
       </button>
       <button className="soft" onClick={() => open('register')}>
         <Plus />
@@ -661,7 +660,7 @@ export default function App({ user }: { user: User }) {
         <p className="empty">
           {d.visits.length
             ? 'No matching visits.'
-            : 'Scan a patient QR or register a walk-in to start a visit.'}
+            : 'Scan a patient card or register a walk-in to start a visit.'}
         </p>
       )}
     </section>
@@ -675,7 +674,7 @@ export default function App({ user }: { user: User }) {
     return () => clearTimeout(t)
   }, [modal])
   const logs = d.logs.filter((x) =>
-    modal === 'access' ? x.title.includes('QR') : true,
+    modal === 'access' ? /QR|Barcode/.test(x.title) : true,
   )
   return (
     <>
@@ -897,9 +896,9 @@ export default function App({ user }: { user: User }) {
                     {start}
                   </div>
                   <div className="metrics">
-                    {names.map((s, i) => (
+                    {activeTests.map((i) => (
                       <Snapshot
-                        key={s}
+                        key={names[i]}
                         d={d}
                         i={i}
                         open={() => {
@@ -979,10 +978,17 @@ export default function App({ user }: { user: User }) {
             )}
             {tab === 3 && (
               <section className="panel device">
-                <img
-                  src="/device.webp"
-                  alt="Hema Nexus multi-test device with touchscreen and blood pressure cuff"
-                />
+                <button
+                  className="deviceZoom"
+                  onClick={() => open('device')}
+                  aria-label="Enlarge device image"
+                >
+                  <img
+                    src="/device.webp"
+                    alt="Hema Nexus device with eight test ports, blood pressure cuff and fingertip sensor"
+                  />
+                  <span>Enlarge image</span>
+                </button>
                 <div className="stack">
                   <span className="status">No device connected</span>
                   <h2>Hema Nexus</h2>
@@ -991,10 +997,18 @@ export default function App({ user }: { user: User }) {
                     device pairing isn’t available in this demo.
                   </p>
                   <div className="row">{org ? staffButtons : start}</div>
+                  <a
+                    href="/manual.html#methods"
+                    className="link"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    How the proposed tests work <ExternalLink size={15} />
+                  </a>
                   <h3>Simulated measurements</h3>
                   <div className="tags">
-                    {names.map((n) => (
-                      <span key={n}>{n}</span>
+                    {activeTests.map((i) => (
+                      <span key={i}>{names[i]}</span>
                     ))}
                   </div>
                 </div>
@@ -1031,6 +1045,22 @@ export default function App({ user }: { user: User }) {
               {toast}
             </p>
           )}
+          {modal === 'device' && (
+            <div className="largeDevice">
+              <img
+                src="/device.webp"
+                alt="Hema Nexus device concept, showing the eight numbered test ports and vital signs"
+              />
+              <a
+                className="link"
+                href="/device.webp"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open full resolution <ExternalLink size={15} />
+              </a>
+            </div>
+          )}
           {modal === 'info' && (
             <>
               <p>
@@ -1042,9 +1072,9 @@ export default function App({ user }: { user: User }) {
                 photos are stored on the server and included in linked PDFs.
               </p>
               <p>
-                Patients can reuse the same QR for every visit. Sharing a new
-                PIN lets one approved facility review the report history and
-                open a visit.
+                Patients can reuse the same QR or barcode for every visit.
+                Sharing a new PIN lets one approved facility review the report
+                history and open a visit.
               </p>
               {guide}
               <button className="soft" onClick={() => open('logout')}>
@@ -1179,6 +1209,12 @@ export default function App({ user }: { user: User }) {
                 <p>Loading your code…</p>
               ) : d.token ? (
                 <>
+                  <Labels
+                    patientId={d.patientId!}
+                    name={d.name}
+                    age={ageAt(person?.dob, now)}
+                    sex={person?.sex}
+                  />
                   <div className="qr">
                     <QRCodeSVG
                       id="patientQR"
@@ -1194,7 +1230,7 @@ export default function App({ user }: { user: User }) {
                   </div>
                   <b>Reusable patient card · No expiry</b>
                   <p>
-                    Give a PIN only to a verified facility. It can read your
+                    A verified facility with your PIN can view your age, sex and
                     full simulated report history and open one visit. Linked
                     PDFs include your profile details and photo.
                   </p>
@@ -1250,7 +1286,7 @@ export default function App({ user }: { user: User }) {
                   if (
                     !d.token ||
                     confirm(
-                      'Replace your permanent card? Saved copies will stop working.',
+                      'Replace your QR? Old QR copies and active PINs will stop working. Your printed patient ID stays the same.',
                     )
                   )
                     request('rotate')
@@ -1267,8 +1303,8 @@ export default function App({ user }: { user: User }) {
           {modal === 'revoke' && (
             <>
               <p>
-                The current QR code will immediately stop working. You can
-                generate a fresh one anytime.
+                This stops QR and barcode check-ins immediately. Generating a
+                new card reactivates your permanent barcode ID with a fresh PIN.
               </p>
               <button
                 disabled={busy}
@@ -1297,29 +1333,14 @@ export default function App({ user }: { user: User }) {
               {modal === 'notice' && (
                 <ReportList items={d.reports.slice(0, 3)} open={showReport} />
               )}
-              {modal === 'access' && !logs.length && <p>No QR activity yet.</p>}
+              {modal === 'access' && !logs.length && (
+                <p>No card activity yet.</p>
+              )}
             </div>
           )}
           {modal === 'report' && r && (
             <>
-              <h2 className="printHeading">
-                <img
-                  src="/favicon.svg"
-                  alt=""
-                  width="34"
-                  style={{ verticalAlign: 'middle' }}
-                />{' '}
-                Hema Nexus
-              </h2>
-              <span className="status">Simulated report</span>
-              <h3>{r.name}</h3>
-              <p>
-                {r.who} · {r.id}
-                <br />
-                {date(r.at)} · {clock(r.at)} · {roles[r.org]} simulator
-              </p>
-              <Values values={r.values} />
-              <p>For demonstration only. Do not use for medical decisions.</p>
+              <ReportSheet r={r} person={person} />
               <PDFLinks report={r} org={org} />
             </>
           )}
@@ -1338,6 +1359,7 @@ export default function App({ user }: { user: User }) {
                       </small>
                       <b>
                         {a.v} {units[idx]}
+                        <Reading i={idx} value={a.v} context={a.report} />
                       </b>
                     </div>
                   ))}
@@ -1350,11 +1372,21 @@ export default function App({ user }: { user: User }) {
                 {modal === 'test' ? d.name : v?.who} · Simulator only. No
                 physical samples needed.
               </p>
+              {modal === 'test' && (
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={mixed}
+                    onChange={(e) => setMixed(e.target.checked)}
+                  />{' '}
+                  Show high and low examples
+                </label>
+              )}
               <div className="choices">
-                {names.map((s, i) => (
+                {activeTests.map((i) => (
                   <button
                     aria-pressed={picked.includes(i)}
-                    key={s}
+                    key={names[i]}
                     onClick={() =>
                       K(
                         picked.includes(i)
@@ -1364,7 +1396,7 @@ export default function App({ user }: { user: User }) {
                     }
                   >
                     <Icon i={i} />
-                    {s}
+                    {names[i]}
                     {picked.includes(i) && <Check size={15} />}
                   </button>
                 ))}
@@ -1398,8 +1430,8 @@ export default function App({ user }: { user: User }) {
               }}
             >
               <p>
-                Ask the patient to create a sharing PIN on their QR card. Only
-                proceed with permission to review their history.
+                Ask the patient to create a sharing PIN on their patient card.
+                Only proceed with permission to review their history.
               </p>
               <label>
                 Sharing PIN
@@ -1428,6 +1460,13 @@ export default function App({ user }: { user: User }) {
               <strong>
                 {d.match} · {d.matchId}
               </strong>
+              {d.matchId && (
+                <Labels
+                  name={d.match || ''}
+                  patientId={d.matchId}
+                  {...d.matchDetails}
+                />
+              )}
               <b>Shared history · {d.shared?.length ?? 0} reports</b>
               <div className="scroll">
                 {d.shared?.map((rep) => (
@@ -1435,7 +1474,7 @@ export default function App({ user }: { user: User }) {
                     <summary>
                       {date(rep.at)} · {rep.name} · {rep.facility}
                     </summary>
-                    <Values values={rep.values} />
+                    <Results values={rep.values} context={rep} />
                   </details>
                 ))}
               </div>
@@ -1472,8 +1511,8 @@ export default function App({ user }: { user: User }) {
                 />
               </label>
               <p>
-                Walk-in reports stay in this facility. Use QR check-in to link a
-                patient account.
+                Walk-in reports stay in this facility. Use QR or barcode
+                check-in to link a patient account.
               </p>
               <button
                 className="primary"
@@ -1495,7 +1534,7 @@ export default function App({ user }: { user: User }) {
               {v.values ? (
                 <>
                   <p>Simulated results</p>
-                  <Values values={v.values} />
+                  <Results values={v.values} context={v} />
                 </>
               ) : (
                 v.tests.map((i) => <b key={i}>{names[i]}</b>)

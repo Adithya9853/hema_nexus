@@ -300,7 +300,6 @@ main {
   z-index: -1;
   pointer-events: none;
   mask-image: linear-gradient(90deg, transparent 30%, black 52%);
-
 }
 /* Match the artwork's original responsive positioning. The scene is stationary. */
 .heartScene {
@@ -313,22 +312,41 @@ main {
   background: url('/heart.webp') center / 100% 100% no-repeat;
 }
 @media (min-width: 966px) {
-  .heartScene { width: 75%; height: 93%; right: 7.5%; top: 4.27%; }
+  .heartScene {
+    width: 75%;
+    height: 93%;
+    right: 7.5%;
+    top: 4.27%;
+  }
 }
 @media (min-width: 821px) and (max-width: 965px) {
-  .heartScene { width: 74%; }
+  .heartScene {
+    width: 74%;
+  }
 }
 @media (max-width: 820px) {
-  .heartScene { right: -34px; }
+  .heartScene {
+    right: -34px;
+  }
 }
 @media (max-width: 620px) {
-  .heartScene { height: min(67%, 35vw); right: -20px; top: 6%; }
+  .heartScene {
+    height: min(67%, 35vw);
+    right: -20px;
+    top: 6%;
+  }
 }
 @media (max-width: 360px) {
-  .heartScene { height: min(58%, 35vw); right: -17px; top: 12.6%; }
+  .heartScene {
+    height: min(58%, 35vw);
+    right: -17px;
+    top: 12.6%;
+  }
 }
 /* One decorative cycle for the ECG, heart and glow, independent of patient data. */
-.ecgSweep { display: none; }
+.ecgSweep {
+  display: none;
+}
 @media (prefers-reduced-motion: no-preference) {
   .ecgSweep {
     /* Source region (1000, 247), 1172 x 190 in the 2172 x 724 banner. */
@@ -346,54 +364,176 @@ main {
     filter: drop-shadow(0 0 3px #137fff);
   }
   /* The dark banner inverts the entire scene. */
-  .dark .ecgSweep { --tip: black; stroke: #003370; }
-  .ecg-in { animation: traceIn var(--beat-period) linear infinite; }
-  .ecg-out { animation: traceOut var(--beat-period) linear infinite; }
-  .heartScene::before, .heartScene::after {
+  .dark .ecgSweep {
+    --tip: black;
+    stroke: #003370;
+  }
+  .ecg-in {
+    animation: traceIn var(--beat-period) linear infinite;
+  }
+  .ecg-out {
+    animation: traceOut var(--beat-period) linear infinite;
+  }
+  .heartScene::before,
+  .heartScene::after {
     content: '';
     position: absolute;
     inset: 0;
     transform-origin: 74.8% 42%;
   }
   .heartScene::before {
-    background: radial-gradient(ellipse 15% 58% at 75% 51%, #258aff9c 40%, transparent 100%);
+    background: radial-gradient(
+      ellipse 15% 58% at 75% 51%,
+      #258aff9c 40%,
+      transparent 100%
+    );
     animation: heartLight var(--beat-period) ease-in-out infinite;
   }
   .heartScene::after {
     background: inherit;
-    clip-path: polygon(64.82% 47.35%, 65.18% 40.99%, 66.47% 34.98%, 65.29% 34.63%, 65.29% 28.98%, 66.12% 26.86%, 68.59% 28.27%, 69.41% 18.37%, 68.82% 6.01%, 71.06% 3.89%, 72.24% 10.60%, 73.53% 8.83%, 73.18% 3.18%, 75.29% 1.06%, 76.35% 6.71%, 76.82% 0.71%, 78.59% 0.00%, 78.71% 5.65%, 79.65% 0.00%, 81.76% 1.41%, 80.71% 10.25%, 82.35% 19.79%, 85.53% 17.67%, 85.88% 23.67%, 86.94% 24.73%, 86.94% 31.80%, 83.65% 31.10%, 86.47% 33.92%, 86.47% 38.87%, 84.71% 38.52%, 86.12% 41.70%, 85.88% 45.23%, 83.65% 41.70%, 84.24% 49.82%, 84.35% 57.60%, 83.53% 66.43%, 81.65% 77.74%, 79.29% 85.51%, 77.06% 92.23%, 75.29% 93.64%, 72.94% 91.87%, 69.53% 84.10%, 66.82% 74.20%, 65.18% 64.31%, 64.47% 52.65%);
-    animation: heartBeat var(--beat-period) cubic-bezier(.35,0,.28,1) infinite;
+    clip-path: polygon(
+      64.82% 47.35%,
+      65.18% 40.99%,
+      66.47% 34.98%,
+      65.29% 34.63%,
+      65.29% 28.98%,
+      66.12% 26.86%,
+      68.59% 28.27%,
+      69.41% 18.37%,
+      68.82% 6.01%,
+      71.06% 3.89%,
+      72.24% 10.6%,
+      73.53% 8.83%,
+      73.18% 3.18%,
+      75.29% 1.06%,
+      76.35% 6.71%,
+      76.82% 0.71%,
+      78.59% 0%,
+      78.71% 5.65%,
+      79.65% 0%,
+      81.76% 1.41%,
+      80.71% 10.25%,
+      82.35% 19.79%,
+      85.53% 17.67%,
+      85.88% 23.67%,
+      86.94% 24.73%,
+      86.94% 31.8%,
+      83.65% 31.1%,
+      86.47% 33.92%,
+      86.47% 38.87%,
+      84.71% 38.52%,
+      86.12% 41.7%,
+      85.88% 45.23%,
+      83.65% 41.7%,
+      84.24% 49.82%,
+      84.35% 57.6%,
+      83.53% 66.43%,
+      81.65% 77.74%,
+      79.29% 85.51%,
+      77.06% 92.23%,
+      75.29% 93.64%,
+      72.94% 91.87%,
+      69.53% 84.1%,
+      66.82% 74.2%,
+      65.18% 64.31%,
+      64.47% 52.65%
+    );
+    animation: heartBeat var(--beat-period) cubic-bezier(0.35, 0, 0.28, 1)
+      infinite;
   }
 }
 /* The two R peaks sit at 63% and 44% along the visible paths.
    Hit them at the same instants as the two heartBeat maxima. */
 @keyframes traceIn {
-  0%, 100% { stroke-dashoffset: -37; opacity: 1; }
-  11% { stroke-dashoffset: -63; opacity: 1; }
-  21% { stroke-dashoffset: -100; opacity: 1; }
-  33% { stroke-dashoffset: -130; opacity: 0; }
-  69% { stroke-dashoffset: 0; opacity: 0; }
-  81% { stroke-dashoffset: -14; opacity: 1; }
+  0%,
+  100% {
+    stroke-dashoffset: -37;
+    opacity: 1;
+  }
+  11% {
+    stroke-dashoffset: -63;
+    opacity: 1;
+  }
+  21% {
+    stroke-dashoffset: -100;
+    opacity: 1;
+  }
+  33% {
+    stroke-dashoffset: -130;
+    opacity: 0;
+  }
+  69% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  81% {
+    stroke-dashoffset: -14;
+    opacity: 1;
+  }
 }
 @keyframes traceOut {
-  0%, 21% { stroke-dashoffset: 0; opacity: 0; }
-  24% { stroke-dashoffset: -7; opacity: 1; }
-  34% { stroke-dashoffset: -44; opacity: 1; }
-  49% { stroke-dashoffset: -79; opacity: 1; }
-  61% { stroke-dashoffset: -100; opacity: 1; }
-  77%, 100% { stroke-dashoffset: -130; opacity: 0; }
+  0%,
+  21% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  24% {
+    stroke-dashoffset: -7;
+    opacity: 1;
+  }
+  34% {
+    stroke-dashoffset: -44;
+    opacity: 1;
+  }
+  49% {
+    stroke-dashoffset: -79;
+    opacity: 1;
+  }
+  61% {
+    stroke-dashoffset: -100;
+    opacity: 1;
+  }
+  77%,
+  100% {
+    stroke-dashoffset: -130;
+    opacity: 0;
+  }
 }
 @keyframes heartBeat {
-  0%, 56%, 100% { transform: scale(1); filter: brightness(1); }
-  11% { transform: scale(1.087,1.058) rotate(-.8deg); filter: brightness(1.11) saturate(1.15); }
-  23% { transform: scale(1.009,1.006); filter: brightness(1.005); }
-  34% { transform: scale(1.052,1.035) rotate(-.4deg); filter: brightness(1.065) saturate(1.08); }
+  0%,
+  56%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  11% {
+    transform: scale(1.087, 1.058) rotate(-0.8deg);
+    filter: brightness(1.11) saturate(1.15);
+  }
+  23% {
+    transform: scale(1.009, 1.006);
+    filter: brightness(1.005);
+  }
+  34% {
+    transform: scale(1.052, 1.035) rotate(-0.4deg);
+    filter: brightness(1.065) saturate(1.08);
+  }
 }
 @keyframes heartLight {
-  0%, 62%, 100% { opacity: 0; }
-  13% { opacity: .73; }
-  25% { opacity: .08; }
-  37% { opacity: .45; }
+  0%,
+  62%,
+  100% {
+    opacity: 0;
+  }
+  13% {
+    opacity: 0.73;
+  }
+  25% {
+    opacity: 0.08;
+  }
+  37% {
+    opacity: 0.45;
+  }
 }
 .hero:before {
   content: '';
@@ -1645,5 +1785,390 @@ dialog {
   .inside .line {
     padding: 7px 0;
     break-inside: avoid;
+  }
+}
+/* Patient labels and shared laboratory layout */
+.patientLabels {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: center;
+}
+.patientLabels summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--primary);
+  font-weight: 650;
+  cursor: pointer;
+  font-size: 14px;
+}
+.patientLabels summary:after {
+  content: '＋';
+  margin-left: 5px;
+}
+.patientLabels[open] summary:after {
+  content: '−';
+}
+.paperLabel {
+  background: white;
+  color: black;
+  padding: 12px 6px 17px;
+  max-width: 340px;
+  margin: 12px auto;
+  border-radius: 8px;
+  border: 1px dashed #bac5d4;
+  text-align: left;
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+}
+.stripes {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.paperLabel > div,
+.paperLabel strong {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4%;
+  overflow-wrap: anywhere;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.paperLabel strong {
+  margin-top: 5px;
+  font-size: 16px;
+}
+.labelActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.labelActions button.soft {
+  font-size: 13px;
+  padding: 8px;
+  min-height: 40px;
+}
+.patientLabels small,
+.labNote {
+  font-size: 12px;
+  color: var(--sub);
+  display: block;
+}
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--sub);
+  line-height: 1.5;
+  letter-spacing: 0;
+  margin: 4px 0 7px;
+}
+.recordLine .reading {
+  justify-content: flex-end;
+}
+.labFlag {
+  font:
+    650 11px/1.5 'Inter Variable',
+    sans-serif;
+  border-radius: 5px;
+  padding: 2px 6px;
+  display: inline-block;
+  color: #48546a;
+  background: #eef2f6;
+}
+.labFlag[data-flag='High'],
+.labFlag[data-flag='High & low'] {
+  color: #a32231;
+  background: #ffe6e8;
+}
+.labFlag[data-flag='Low'] {
+  color: #174bb7;
+  background: #e4edff;
+}
+.labFlag[data-flag='In range'] {
+  color: #006044;
+  background: #d9f7ea;
+}
+dialog:has(.labSheet) {
+  width: min(800px, 96vw);
+}
+.labSheet {
+  --ink: #0e213b;
+  --sub: #495a70;
+  --line: #c8d2df;
+  --primary: #144e97;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: clamp(10px, 2.3vw, 24px);
+  border-radius: 12px;
+  font-size: 13px;
+  min-width: 0;
+}
+.labHeading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 15% 1fr 15%;
+  text-align: center;
+}
+.labHeading img {
+  width: min(100%, 60px);
+  display: block;
+}
+.labHeading .labPhoto {
+  margin-left: auto;
+  border-radius: 5px;
+}
+.labHeading strong {
+  display: block;
+  font: 800 clamp(20px, 4vw, 26px)/1.2 var(--font);
+  letter-spacing: -0.04em;
+}
+.labHeading span,
+.labCaption,
+.labSection h4 {
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.labHeading span {
+  color: var(--primary);
+}
+.labCaption {
+  margin: 10px 0;
+  border-top: 2px solid var(--ink);
+  padding-top: 9px;
+  letter-spacing: 0.04em;
+  color: #8a4300;
+}
+.labGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0 0 6px;
+  border-top: 1px solid #9bacc0;
+  border-left: 1px solid #9bacc0;
+  font-size: 12px;
+}
+.labGrid div {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-right: 1px solid #9bacc0;
+  border-bottom: 1px solid #9bacc0;
+  overflow-wrap: anywhere;
+}
+.labGrid dd {
+  margin: 0;
+  font-weight: 620;
+}
+.labGrid dt {
+  color: var(--sub);
+  font-size: 11px;
+}
+.labSheet .stripes {
+  width: min(260px, 100%);
+  margin: 10px auto;
+}
+.labResults {
+  container-type: inline-size;
+  min-width: 0;
+}
+.labSection h4 {
+  margin: 12px 0 0;
+  border-block: 1px solid var(--line);
+  padding: 6px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.labSection table {
+  border-collapse: collapse;
+  text-align: left;
+  width: 100%;
+  font-size: 13px;
+  table-layout: fixed;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.labSection :is(td, th) {
+  text-align: left;
+  padding: 7px 5px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.labSection th {
+  font-size: 11px;
+  color: var(--sub);
+}
+.labSection :is(td, th):nth-child(1) {
+  width: 21%;
+}
+.labSection :is(td, th):nth-child(2) {
+  width: 18%;
+}
+.labSection :is(td, th):nth-child(4) {
+  width: 14%;
+}
+.labSection :is(td, th):nth-child(5) {
+  width: 24%;
+  font-size: 11.5px;
+}
+.labSample {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 10px;
+}
+.labNote {
+  margin: 15px 0 0;
+}
+.labNote a {
+  color: var(--primary);
+  font-size: inherit;
+}
+.labEnd {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  font-size: 12px;
+}
+@container (max-width:590px) {
+  .labSection td:nth-child(4) {
+    text-align: right;
+  }
+  .labSection td:nth-child(5) {
+    grid-column: 1/-1;
+    color: var(--sub);
+  }
+  .labSection td:nth-child(5):before {
+    content: 'Proposed method · ';
+  }
+  .labSection thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .labSection table,
+  .labSection tbody {
+    display: block;
+  }
+  .labSection tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+    padding: 9px 2px;
+    border-bottom: 1px solid var(--line);
+    align-items: center;
+  }
+  .labSection tr td:nth-child(n) {
+    width: auto;
+    border: 0;
+    padding: 0;
+    font-size: 12px;
+  }
+  .labSection td:nth-child(2) {
+    text-align: right;
+  }
+  .labSection td:nth-child(3) {
+    color: var(--sub);
+  }
+  .labSection td:nth-child(3):before {
+    content: 'Ref. ';
+  }
+}
+@media screen and (max-width: 680px) {
+  dialog:has(.labSheet) .inside {
+    padding: 12px;
+  }
+  .labGrid div {
+    display: block;
+    padding: 5px;
+    font-size: 11px;
+  }
+  .labHeading span,
+  .labCaption {
+    font-size: 9px;
+  }
+  .labGrid dt {
+    font-size: 10px;
+  }
+}
+@media print {
+  dialog:has(.labSheet) .inside > .between:first-child,
+  .labNote a {
+    display: none;
+  }
+  dialog:has(.labSheet) .inside,
+  .labSheet {
+    padding: 0;
+    border: 0;
+  }
+  .labSection :is(td, th) {
+    padding: 4px;
+  }
+  .labSheet .stripes {
+    width: 72mm;
+  }
+  .labSheet {
+    break-inside: avoid;
+  }
+}
+.deviceZoom {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  cursor: zoom-in;
+}
+.deviceZoom span {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+  background: #102143df;
+  color: #fff;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 12px;
+}
+.largeDevice {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+.largeDevice img {
+  width: 100%;
+  max-height: 67dvh;
+  object-fit: contain;
+  border-radius: 12px;
+}
+dialog:has(.largeDevice) {
+  width: min(94vw, 840px);
+}
+@media screen and (max-width: 390px) {
+  .labGrid div {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: 73px 1fr;
+    font-size: 11px;
   }
 }

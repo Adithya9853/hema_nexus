@@ -1,4 +1,4 @@
-'use client'
+import { readLabel, isPatientCode } from './barcode'
 import { useRef, useState, useEffect } from 'react'
 import { Camera, ImageUp, ScanLine } from 'lucide-react'
 export default function Scanner({
@@ -21,11 +21,21 @@ export default function Scanner({
     canvas.height = h * f
     const c = canvas.getContext('2d')!
     c.drawImage(el, 0, 0, canvas.width, canvas.height)
-    return jsQR(
-      c.getImageData(0, 0, canvas.width, canvas.height).data,
-      canvas.width,
-      canvas.height,
-    )?.data
+    const pixels = c.getImageData(0, 0, canvas.width, canvas.height).data
+    const native = (window as any).BarcodeDetector
+    if (native)
+      try {
+        const detector = new native({ formats: ['code_128'] })
+        const read = await detector.detect(canvas)
+        if (read.length && isPatientCode(read[0].rawValue))
+          return read[0].rawValue
+      } catch {
+        /* Portable reader for devices without Code 128 support. */
+      }
+    return (
+      readLabel(pixels, canvas.width, canvas.height) ||
+      jsQR(pixels, canvas.width, canvas.height)?.data
+    )
   }
   useEffect(() => {
     if (!on) return
@@ -60,7 +70,7 @@ export default function Scanner({
         await tick()
       } catch {
         error(
-          'Camera unavailable. Allow camera access, upload a QR image or paste the token.',
+          'Camera unavailable. Allow camera access, upload a QR or barcode image or enter the patient ID.',
         )
         active(false)
       }
@@ -74,6 +84,10 @@ export default function Scanner({
   }, [on])
   return (
     <div className="stack">
+      <p>
+        Scan a QR code or hold one barcode horizontally across the frame. You
+        can also enter the printed patient ID.
+      </p>
       <div className="viewfinder">
         {on ? <video ref={video} playsInline muted /> : <ScanLine size={82} />}
       </div>
@@ -98,7 +112,7 @@ export default function Scanner({
           }}
         >
           <ImageUp />
-          QR image
+          Upload image
         </button>
       </div>
       <input
@@ -118,7 +132,7 @@ export default function Scanner({
             if (!r) throw Error()
             scan(r)
           } catch {
-            error('No readable QR found. Choose a clearer image.')
+            error('No readable code found. Choose a clearer image.')
           }
         }}
       />
@@ -131,8 +145,8 @@ export default function Scanner({
         }}
       >
         <input
-          aria-label="QR token"
-          placeholder="Paste QR token"
+          aria-label="Patient ID or QR token"
+          placeholder="Patient ID or QR token"
           value={token}
           onChange={(e) => code(e.target.value)}
         />

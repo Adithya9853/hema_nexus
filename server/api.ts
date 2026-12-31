@@ -1,3 +1,5 @@
+import { ageAt, type Demographics } from '../app/reference.ts'
+import { isPatientCode } from '../app/barcode.ts'
 import {
   Records,
   ConcurrentUpdate,
@@ -12,6 +14,7 @@ import {
   type FacilityDetails,
   seed,
   simulate,
+  activeTests,
   names,
   roles,
   type Data,
@@ -45,7 +48,7 @@ export type Workspace = Data & {
 const conflict = () =>
   fail('Updated on another screen. Refresh and try again.', 409)
 const invalid = () =>
-  fail('Check the patient QR and request a fresh sharing PIN.', 422)
+  fail('Check the patient code and request a fresh sharing PIN.', 422)
 const keyFor = (id: string) => 'account/' + id
 const mint = () => 'HN-' + fresh(24)
 const init = (account: Account): Workspace => ({
@@ -200,6 +203,7 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
   let changed = !row,
     match = '',
     matchId = '',
+    matchDetails: Demographics | undefined,
     shared: Report[] = [],
     pin = ''
   const alias = typeof b.name === 'string' ? b.name.trim() : ''
@@ -208,16 +212,30 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
     Array.isArray(tests) &&
     tests.length &&
     new Set(tests).size === tests.length &&
-    tests.every((i) => Number.isInteger(i) && i >= 0 && i < names.length)
+    tests.every((i) => Number.isInteger(i) && activeTests.includes(i))
+  async function details(id: string): Promise<Demographics> {
+    const record = (
+      await sql.query(
+        'SELECT dob::text AS dob, sex FROM hn_accounts WHERE account_id=$1 AND role=0',
+        [id],
+      )
+    ).rows[0]
+    return { age: ageAt(record?.dob, now), sex: record?.sex }
+  }
   function report(
     indices: number[],
     who: string,
     values: Record<number, string>,
     rid: string,
     patientId?: string,
+    info: Demographics = {},
+    opened?: number,
   ) {
     const result: Report = {
       id: rid,
+      age: info.age,
+      sex: info.sex,
+      opened,
       who,
       org,
       values,
@@ -273,7 +291,14 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
         d.name = alias
         log(d, 0, 'Profile updated')
       } else if (a === 'test' && valid) {
-        report(tests, d.name, simulate(tests), 'HN-' + fresh(8), d.patientId)
+        report(
+          tests,
+          d.name,
+          simulate(tests, b.mixed === true),
+          'HN-' + fresh(8),
+          d.patientId,
+          await details(uid),
+        )
         log(d, 0, 'Simulated report available')
       } else return fail('Check the profile or selected tests.')
     } else if (a === 'facility-profile') {
@@ -302,15 +327,26 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
       log(d, org, 'Facility profile updated')
       await audit(sql, uid, 'Facility profile updated')
     } else if (a === 'scan' || a === 'visit') {
-      if (typeof b.token !== 'string' || !/^HN-[a-f0-9]{48}$/.test(b.token))
-        return invalid()
-      const target = await db.lookup(b.token)
+      if (typeof b.token !== 'string') return invalid()
+      const label = isPatientCode(b.token)
+      if (!label && !/^HN-[a-f0-9]{48}$/.test(b.token)) return invalid()
+      // Printed IDs are public identifiers. Keep the PIN and visit grant bound to the private, revocable card.
+      const target = label
+        ? (
+            await sql.query(
+              "SELECT 'account/'||account_id AS target FROM hn_accounts WHERE patient_id=$1 AND role=0 AND status='active'",
+              [b.token],
+            )
+          ).rows[0]?.target
+        : await db.lookup(b.token)
       if (!target?.startsWith('account/')) return invalid()
       const pid = target.slice(8),
         patient = await db.read(target)
       if (
         !patient ||
-        patient.token !== b.token ||
+        !patient.token ||
+        patient.revoked ||
+        (label ? patient.patientId !== b.token : patient.token !== b.token) ||
         !(
           await sql.query(
             "SELECT 1 FROM hn_accounts WHERE account_id=$1 AND role=0 AND status='active'",
@@ -325,7 +361,7 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
           !/^\d{8}$/.test(b.pin) ||
           !patient.pinUntil ||
           patient.pinUntil < now ||
-          patient.pinHash !== hash(b.token + b.pin)
+          patient.pinHash !== hash(patient.token + b.pin)
         )
           return invalid()
         patient.pinUntil = 0
@@ -333,20 +369,27 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
         await sql.query(
           `INSERT INTO hn_grants(staff_id,patient,qr_digest,expires_at) VALUES($1,$2,$3,now()+interval '10 minutes')
        ON CONFLICT(staff_id,patient) DO UPDATE SET expires_at=excluded.expires_at,qr_digest=excluded.qr_digest`,
-          [uid, pid, hash(b.token)],
+          [uid, pid, hash(patient.token)],
         )
         match = patient.name
         matchId = patient.patientId!
+        matchDetails = await details(pid)
         shared = patient.reports.filter((r) => visible(patient, r, 0))
-        log(patient, 0, 'QR history shared with ' + account.display_name)
-        log(d, org, 'QR history checked')
+        log(
+          patient,
+          0,
+          (label ? 'Barcode' : 'QR') +
+            ' history shared with ' +
+            account.display_name,
+        )
+        log(d, org, label ? 'Barcode history checked' : 'QR history checked')
       } else {
         if (b.consent !== true) return fail('Confirm patient consent.')
         if (
           !(
             await sql.query(
               'DELETE FROM hn_grants WHERE staff_id=$1 AND patient=$2 AND qr_digest=$3 AND expires_at>now() RETURNING patient',
-              [uid, pid, hash(b.token)],
+              [uid, pid, hash(patient.token)],
             )
           ).rows.length
         )
@@ -362,6 +405,7 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
         const visitId = 'V-' + fresh(9)
         d.visits.unshift({
           id: visitId,
+          ...(await details(pid)),
           patientId: patient.patientId,
           who: patient.name,
           org,
@@ -370,8 +414,14 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
           status: 'Waiting',
         })
         d.outbound.push(visitId)
-        log(patient, 0, 'QR visit opened by ' + account.display_name)
-        log(d, org, 'QR visit opened')
+        log(
+          patient,
+          0,
+          (label ? 'Barcode' : 'QR') +
+            ' visit opened by ' +
+            account.display_name,
+        )
+        log(d, org, label ? 'Barcode visit opened' : 'QR visit opened')
       }
       patient.revision++
       if (!(await db.save(target, patient, patient.revision - 1)))
@@ -379,7 +429,8 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
       await audit(
         sql,
         uid,
-        a === 'scan' ? 'QR history shared' : 'QR visit opened',
+        (label ? 'Barcode' : 'QR') +
+          (a === 'scan' ? ' history shared' : ' visit opened'),
         pid,
       )
     } else if (a === 'register' && validName(alias)) {
@@ -407,7 +458,15 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
       )
         v.status = 'Rejected'
       else if (a === 'publish' && v.status === 'Review' && v.values) {
-        const result = report(v.tests, v.who, v.values, v.id, v.patientId)
+        const result = report(
+          v.tests,
+          v.who,
+          v.values,
+          v.id,
+          v.patientId,
+          v,
+          v.at,
+        )
         v.status = 'Published'
         if (v.patientId) {
           const patient = (
@@ -451,6 +510,7 @@ async function workspace(sql: Queryable, account: Account, url: URL, b: any) {
     serverTime: now,
     match,
     matchId,
+    matchDetails,
     shared,
     pin,
     pinUntil: d.pinUntil,

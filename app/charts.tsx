@@ -1,4 +1,5 @@
-'use client'
+import { Reading } from './ReportSheet'
+import { activeTests, type Report } from './model'
 import { useState, useId } from 'react'
 import {
   HeartPulse,
@@ -63,10 +64,10 @@ export function Icon({ i }: { i: number }) {
   )
 }
 export function history(d: Data, i: number) {
-  let points: { at: number; v: string }[] = []
+  let points: { at: number; v: string; report: Report }[] = []
   d.reports
     .filter((r) => r.values[i] != null)
-    .forEach((r) => points.push({ at: r.at, v: r.values[i] }))
+    .forEach((r) => points.push({ at: r.at, v: r.values[i], report: r }))
   return points.sort((a, b) => a.at - b.at)
 }
 function path(p: number[][]) {
@@ -112,6 +113,7 @@ export function Snapshot({
       <div className="value">
         {v ?? '—'} <small>{units[i]}</small>
       </div>
+      {v && <Reading i={i} value={v} context={a.at(-1)!.report} />}
       {vals.length > 1 ? (
         <svg
           viewBox="0 0 300 66"
@@ -201,9 +203,9 @@ export function Trends({
               setHover(-1)
             }}
           >
-            {names.map((s, k) => (
-              <option key={s} value={k}>
-                {s}
+            {activeTests.map((k) => (
+              <option key={k} value={k}>
+                {names[k]}
               </option>
             ))}
           </select>

@@ -1,3 +1,4 @@
+import { reference, methods } from '../app/reference.ts'
 import { names, units, roles, type Report } from '../app/model.ts'
 
 function field(text: string) {
@@ -17,6 +18,9 @@ export function resultsCSV(reports: Report[]) {
       'Result',
       'Unit',
       'Data type',
+      'Example interval',
+      'Flag',
+      'Proposed method',
     ],
   ]
   for (const r of reports) {
@@ -31,6 +35,9 @@ export function resultsCSV(reports: Report[]) {
         value,
         units[+i],
         /^HN-\d{4}$/.test(r.id) ? 'Sample' : 'Simulated',
+        reference(+i, value, r).limit,
+        reference(+i, value, r).flag,
+        methods[+i] || '',
       ])
     }
   }

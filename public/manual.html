@@ -212,7 +212,7 @@
       <nav aria-label="Contents">
         <a href="#account">01 &nbsp; Sign in</a
         ><a href="#patient">02 &nbsp; Patient</a
-        ><a href="#card">03 &nbsp; QR check-in</a
+        ><a href="#card">03 &nbsp; Patient card</a
         ><a href="#staff">04 &nbsp; Facilities</a
         ><a href="#reports">05 &nbsp; Reports</a
         ><a href="#owner">06 &nbsp; Admin</a
@@ -275,9 +275,9 @@
           </p>
           <p>
             <strong>My health</strong> covers heart rate, blood pressure, blood
-            oxygen, glucose, haemoglobin, total cholesterol, triglycerides, uric
-            acid, CRP, temperature, creatinine and urea. Select a measurement to
-            review its readings, units and trend over 7, 30 or 90 days.
+            oxygen, glucose, haemoglobin, total cholesterol, uric acid, CRP,
+            temperature, creatinine and urea. Select a measurement to review its
+            readings, units and trend over 7, 30 or 90 days.
           </p>
           <p>
             Use the bell for recent activity. The sun and moon controls switch
@@ -289,10 +289,27 @@
         <section id="card">
           <small>03 &nbsp; / &nbsp; SHARING</small>
           <h2>One card for every visit</h2>
+          <h3 id="labels">Print patient barcode labels</h3>
           <p>
-            Choose <strong>Show QR code → Save QR image</strong> to keep a copy
-            on your phone. The patient card has no expiry. It points to your
-            account, so the next authorised scan includes newly published
+            Open <strong>QR &amp; barcode → Barcode labels</strong>. Download
+            one 76 × 38 mm label or six on A4. Print at actual size with a white
+            margin on both sides. Use the full patient ID below the barcode for
+            manual entry. A label shows the saved name, sex and age on the day
+            of printing. Reprint when details change. This is a patient
+            identifier, not a unique specimen number.
+          </p>
+          <p>
+            Staff can download labels after a successful check-in scan and PIN,
+            before opening a visit. The owner can also use
+            <strong>Accounts → patient → Barcode labels</strong>. Treat
+            printouts as private. Share a PIN only when you consent to sharing
+            your age, sex and published history.
+          </p>
+
+          <p>
+            Choose <strong>QR &amp; barcode → Save QR image</strong> to keep a
+            copy on your phone. The patient card has no expiry. It points to
+            your account, so the next authorised scan includes newly published
             reports. It contains no readings.
           </p>
           <ol>
@@ -315,16 +332,18 @@
             </li>
             <li>
               After publication, refresh <strong>Reports</strong>. The patient
-              and originating facility both have a copy. Review QR events under
-              <strong>Access history</strong> in the avatar menu.
+              and originating facility both have a copy. Review scan events
+              under <strong>Access history</strong> in the avatar menu.
             </li>
           </ol>
           <p class="tip">
             <strong>Lost the card?</strong> Use <strong>Replace card</strong> to
-            invalidate old copies or <strong>Revoke</strong> to stop scans until
-            you generate another card. A new PIN also cancels the previous PIN
-            and unused permission to open a visit. These actions cannot undo
-            opened visits, prior views, facility copies or downloads.
+            invalidate old QR copies or <strong>Revoke</strong> to stop scans
+            until you generate another card. The printed Code 128 barcode
+            contains your permanent ID only. It works again with a new PIN after
+            you reactivate the card. A new PIN also cancels the previous PIN and
+            unused permission to open a visit. These actions cannot undo opened
+            visits, prior views, facility copies or downloads.
           </p>
         </section>
         <section id="staff">
@@ -345,9 +364,10 @@
               count on Overview.
             </li>
             <li>
-              Choose <strong>Scan patient QR</strong>. Use the camera, upload a
-              QR image or paste the card token. Enter the patient's sharing PIN
-              and select <strong>Review history</strong>.
+              Choose <strong>Scan QR or barcode</strong>. Use the camera, upload
+              a QR or horizontal barcode image, enter the printed ID or paste
+              the card token. Enter the patient's sharing PIN and select
+              <strong>Review history</strong>.
             </li>
             <li>
               Verify the name and ID with the patient. Expand individual reports
@@ -385,16 +405,135 @@
           <p>
             The PDF includes the Hema Nexus heading, report ID, facility, time,
             patient name recorded for the test, patient ID when linked, test
-            sections, readings and units. New downloads use the current saved
-            portrait, date of birth and sex, including copies downloaded by a
-            linked facility. Missing details have placeholders. For best PDF
-            text support, use Latin characters.
+            sections, readings, reference intervals, flags and proposed methods.
+            New visits and self-tests record age and sex at the time. Older
+            reports may lack these details. New downloads use the current saved
+            portrait and date of birth, including copies downloaded by a linked
+            facility. Missing details have placeholders. For best PDF text
+            support, use Latin characters.
           </p>
           <p>
             <strong>Export all results (CSV)</strong> includes every report
             available in your workspace, even when a search or date filter is
             active. Keep downloaded files private.
           </p>
+        </section>
+        <section id="limits">
+          <h2>Reading the flags</h2>
+          <p>
+            Choose <strong>Start test → Show high and low examples</strong> to
+            practise reading flags. Select heart rate and blood glucose to see
+            both. All readings are generated. Never use this simulator for
+            diagnosis or treatment.
+          </p>
+          <p>
+            <strong>High</strong> means above the example interval.
+            <strong>Low</strong> means below it. A result equal to an exclusive
+            upper limit (&lt;) is flagged high. Blood pressure compares both
+            numbers. Each reference uses the units shown beside the result. In
+            range does not indicate a clean bill of health.
+          </p>
+          <p>
+            Examples assume an adult at rest and fasting glucose. Adult
+            comparisons are illustrative when age is missing. They are
+            suppressed for known children. Sex-specific tests without a matching
+            profile show both adult intervals and <strong>Unrated</strong>. Set
+            date of birth and sex in My profile before testing. Actual intervals
+            depend on the laboratory, specimen, method and individual.
+          </p>
+          <p>
+            Example intervals come from MedlinePlus for
+            <a href="https://medlineplus.gov/ency/article/002341.htm"
+              >vital signs</a
+            >,
+            <a href="https://medlineplus.gov/lab-tests/pulse-oximetry/"
+              >oxygen</a
+            >,
+            <a href="https://medlineplus.gov/ency/article/003482.htm">glucose</a
+            >,
+            <a href="https://medlineplus.gov/ency/article/003645.htm"
+              >haemoglobin</a
+            >,
+            <a href="https://medlineplus.gov/ency/article/007813.htm"
+              >cholesterol</a
+            >,
+            <a href="https://medlineplus.gov/ency/article/003476.htm"
+              >uric acid</a
+            >
+            and
+            <a href="https://medlineplus.gov/ency/article/003475.htm"
+              >creatinine</a
+            >. Other sources include
+            <a href="https://www.mayocliniclabs.com/test-catalog/Overview/9731"
+              >Mayo Clinic Laboratories for standard CRP</a
+            >
+            and
+            <a href="https://www.swlpath.nhs.uk/tests-database/urea/"
+              >South West London Pathology for urea</a
+            >
+            (2.5–7.8 mmol/L converted to mg/dL of urea, distinct from BUN).
+          </p>
+          <h3 id="methods">Proposed Hema Nexus methods</h3>
+          <p>
+            These describe possible hardware for the prototype. No sample is
+            taken by the app. Each assay needs a compatible sensor or cartridge
+            and independent validation. The examples do not establish that a
+            single finger prick will provide enough blood for all seven tests.
+          </p>
+          <ul>
+            <li>
+              <strong>Finger-prick capillary whole blood.</strong>
+              <a
+                href="https://www.accessdata.fda.gov/cdrh_docs/reviews/K190579.pdf"
+                >Glucose</a
+              >
+              and
+              <a
+                href="https://www.accessdata.fda.gov/cdrh_docs/reviews/K242209.pdf"
+                >uric acid</a
+              >
+              can use separate strips that measure electrical current.
+              <a
+                href="https://www.globalpointofcare.abbott/content/dam/ardx/globalpointofcare/apoc/support/i-stat-1/cti-ifu/english-us/ifu/765791-00B.pdf"
+                >Creatinine</a
+              >
+              uses enzymatic amperometry. A
+              <a
+                href="https://www.globalpointofcare.abbott/content/dam/ardx/globalpointofcare/apoc/support/i-stat-1/cti-ifu/english-uk/ifu/765796-01A.pdf"
+                >urea cartridge</a
+              >
+              can detect ammonium using an ion-selective electrode after a
+              urease reaction.
+            </li>
+            <li>
+              <strong>Optical blood tests.</strong> Candidate methods include
+              <a
+                href="https://diagnostics.roche.com/global/en/products/instruments/accutrend-plus-ins-754.html"
+                >strip reflectance for total cholesterol</a
+              >,
+              <a
+                href="https://www.hemocue.com/wp-content/uploads/2024/05/GPM307INT_Hb201Product-sheet_240712.pdf"
+                >dual-wavelength photometry for haemoglobin</a
+              >
+              and
+              <a
+                href="https://www.aidian.eu/point-of-care/quikread-go/quikread-go-wrcrp"
+                >immunoturbidimetry for CRP</a
+              >. These would require optical hardware.
+            </li>
+            <li>
+              <strong>Non-invasive measurements.</strong> A
+              <a
+                href="https://www.accessdata.fda.gov/cdrh_docs/pdf22/K221979.pdf"
+                >fingertip optical sensor</a
+              >
+              provides pulse and oxygen estimates. Blood pressure uses an
+              <a
+                href="https://www.accessdata.fda.gov/cdrh_docs/pdf16/K160439.pdf"
+                >oscillometric arm cuff</a
+              >. Temperature uses a contact probe.
+            </li>
+          </ul>
         </section>
         <section id="owner">
           <small>06 &nbsp; / &nbsp; ADMIN</small>
